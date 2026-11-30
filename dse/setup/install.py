@@ -52,6 +52,7 @@ def apply_all():
 	make_custom_fields()
 	make_property_setters()
 	make_workflow()
+	make_dashboard()
 	make_workspace()
 	frappe.clear_cache()
 
@@ -176,7 +177,8 @@ def make_custom_fields():
 		],
 		"Purchase Order": [
 			dict(fieldname="dse_tab_approval", label="Approvals", fieldtype="Tab Break", insert_after="per_received"),
-			dict(fieldname="dse_md_decision_by", label="MD Decision By", fieldtype="Link", options="User", read_only=1, no_copy=1, allow_on_submit=1, insert_after="dse_tab_approval"),
+			dict(fieldname="dse_sent_for_approval_on", label="Sent for Approval On", fieldtype="Datetime", read_only=1, no_copy=1, allow_on_submit=1, insert_after="dse_tab_approval"),
+			dict(fieldname="dse_md_decision_by", label="MD Decision By", fieldtype="Link", options="User", read_only=1, no_copy=1, allow_on_submit=1, insert_after="dse_sent_for_approval_on"),
 			dict(fieldname="dse_md_decision_on", label="MD Decision On", fieldtype="Datetime", read_only=1, no_copy=1, allow_on_submit=1, insert_after="dse_md_decision_by"),
 			dict(fieldname="dse_md_rejection_reason", label="MD Rejection Reason", fieldtype="Small Text", no_copy=1, insert_after="dse_md_decision_on"),
 			dict(fieldname="dse_cb_approval", fieldtype="Column Break", insert_after="dse_md_rejection_reason"),
@@ -252,6 +254,7 @@ MENU = [
 		],
 	),
 	("4. Billing", [("Sales Invoice", "Sales Invoice", "file-text"), ("Payment Entry", "Payment Entry", "wallet")]),
+	("Reports", [("Pending Approvals", "Pending Purchase Order Approvals", "clock")]),
 	(
 		"Masters & Settings",
 		[
@@ -264,14 +267,95 @@ MENU = [
 ]
 
 
+PO = "Purchase Order"
+REPORTS = {"Pending Purchase Order Approvals"}
+
+
+def _po_state(*states):
+	if len(states) == 1:
+		return [[PO, "workflow_state", "=", states[0], False]]
+	return [[PO, "workflow_state", "in", list(states), False]]
+
+
+# Number cards on the home page: (label, doctype, function, sum field, filters, colour)
+NUMBER_CARDS = [
+	("Orders Waiting for MD", PO, "Count", None, _po_state("Pending MD Approval"), "#f59e0b"),
+	("Orders Waiting for Vendor", PO, "Count", None, _po_state("Pending Vendor Approval"), "#3b82f6"),
+	("Orders Approved", PO, "Count", None, _po_state("Approved"), "#16a34a"),
+	("Orders Rejected", PO, "Count", None, _po_state("Rejected by MD", "Rejected by Vendor"), "#dc2626"),
+	("Approved Order Value", PO, "Sum", "grand_total", _po_state("Approved"), "#16a34a"),
+	("Order Value Awaiting Approval", PO, "Sum", "grand_total", _po_state("Pending MD Approval", "Pending Vendor Approval"), "#f59e0b"),
+	("Contracts Signed", "Contract", "Count", None, [["Contract", "docstatus", "=", 1, False]], "#16a34a"),
+	("Contracts in Draft", "Contract", "Count", None, [["Contract", "docstatus", "=", 0, False]], "#64748b"),
+]
+
+# Charts on the home page. Each dict is the Dashboard Chart's own fields.
+CHARTS = [
+	dict(
+		chart_name="Purchase Orders by Approval Status", chart_type="Group By", document_type=PO, type="Donut",
+		group_by_based_on="workflow_state", group_by_type="Count", filters_json="[]",
+	),
+	dict(
+		chart_name="Purchase Order Value by Approval Status", chart_type="Group By", document_type=PO, type="Bar",
+		group_by_based_on="workflow_state", group_by_type="Sum", aggregate_function_based_on="grand_total", filters_json="[]",
+	),
+	dict(
+		chart_name="Purchase Orders Approved per Month", chart_type="Count", document_type=PO, type="Bar", timeseries=1,
+		based_on="transaction_date", timespan="Last Year", time_interval="Monthly", color="#16a34a",
+		filters_json=json.dumps(_po_state("Approved")),
+	),
+	dict(
+		chart_name="Purchase Orders Raised per Month", chart_type="Count", document_type=PO, type="Line", timeseries=1,
+		based_on="transaction_date", timespan="Last Year", time_interval="Monthly", filters_json="[]",
+	),
+	dict(
+		chart_name="Approved Purchase Value by Supplier", chart_type="Group By", document_type=PO, type="Bar",
+		group_by_based_on="supplier", group_by_type="Sum", aggregate_function_based_on="grand_total", number_of_groups=8,
+		filters_json=json.dumps(_po_state("Approved")),
+	),
+	dict(
+		chart_name="Contract Value Signed per Month", chart_type="Sum", document_type="Contract", type="Bar", timeseries=1,
+		based_on="start_date", value_based_on="dse_total_contract_value", timespan="Last Year", time_interval="Monthly",
+		color="#3b82f6", filters_json=json.dumps([["Contract", "docstatus", "=", 1, False]]),
+	),
+]
+
+# Lists on the home page: (label, doctype, filters). Quick lists take a {field: [operator, value]} dict.
+QUICK_LISTS = [
+	("Waiting for MD", PO, {"workflow_state": ["=", "Pending MD Approval"]}),
+	("Waiting for Vendor", PO, {"workflow_state": ["=", "Pending Vendor Approval"]}),
+]
+
+
+def make_dashboard():
+	"""Number cards and charts for the Construction home page."""
+	for label, doctype, function, sum_field, filters, color in NUMBER_CARDS:
+		card = frappe.get_doc("Number Card", label) if frappe.db.exists("Number Card", label) else frappe.new_doc("Number Card")
+		card.update(
+			dict(
+				label=label, type="Document Type", document_type=doctype, function=function,
+				aggregate_function_based_on=sum_field, filters_json=json.dumps(filters), is_public=1,
+				show_percentage_stats=0, color=color, module="Construction",
+			)
+		)
+		card.flags.ignore_permissions = True
+		card.save()
+
+	for spec in CHARTS:
+		name = spec["chart_name"]
+		chart = frappe.get_doc("Dashboard Chart", name) if frappe.db.exists("Dashboard Chart", name) else frappe.new_doc("Dashboard Chart")
+		chart.update(dict(is_public=1, module="Construction", **spec))
+		chart.flags.ignore_permissions = True
+		chart.save()
+
+
 def make_workspace():
-	"""The module's home page: one card of links per stage of the flow."""
+	"""The module's home page: approval counts, lists, charts, then links for each stage."""
 	name = "Construction"
-	content = []
 	if frappe.db.exists("Workspace", name):
 		ws = frappe.get_doc("Workspace", name)
-		ws.shortcuts = []
-		ws.links = []
+		for table in ("shortcuts", "links", "number_cards", "charts", "quick_lists"):
+			ws.set(table, [])
 	else:
 		ws = frappe.new_doc("Workspace")
 		ws.name = name
@@ -282,17 +366,52 @@ def make_workspace():
 	ws.icon = "organization"
 	ws.sequence_id = 1.0
 
-	content.append({"id": "dse_h1", "type": "header", "data": {"text": "<span class='h4'>Start here</span>", "col": 12}})
-	for i, (label, doctype) in enumerate([("New / Open Contracts", "Contract"), ("Purchase Orders", "Purchase Order"), ("Purchase Receipts", "Purchase Receipt"), ("Sales Invoices", "Sales Invoice")]):
-		ws.append("shortcuts", {"label": label, "type": "DocType", "link_to": doctype, "color": "Blue"})
-		content.append({"id": f"dse_s{i}", "type": "shortcut", "data": {"shortcut_name": label, "col": 3}})
+	content = []
+	counter = iter(range(1000))
 
-	content.append({"id": "dse_h2", "type": "header", "data": {"text": "<span class='h4'>Contract to billing</span>", "col": 12}})
-	for i, (section, links) in enumerate(MENU):
+	def block(kind, data):
+		content.append({"id": f"dse_{next(counter)}", "type": kind, "data": data})
+
+	def header(text):
+		block("header", {"text": f"<span class='h4'>{text}</span>", "col": 12})
+
+	header("Purchase order approvals")
+	for label, *_rest in NUMBER_CARDS[:4]:
+		ws.append("number_cards", {"number_card_name": label, "label": label})
+		block("number_card", {"number_card_name": label, "col": 3})
+	for label, *_rest in NUMBER_CARDS[4:]:
+		ws.append("number_cards", {"number_card_name": label, "label": label})
+		block("number_card", {"number_card_name": label, "col": 3})
+
+	ws.append("shortcuts", {"label": "Pending Approvals (full list)", "type": "Report", "link_to": "Pending Purchase Order Approvals", "color": "Orange", "report_ref_doctype": PO})
+	block("shortcut", {"shortcut_name": "Pending Approvals (full list)", "col": 3})
+	for label, doctype in [("Contracts", "Contract"), ("Purchase Orders", PO), ("Purchase Receipts", "Purchase Receipt")]:
+		ws.append("shortcuts", {"label": label, "type": "DocType", "link_to": doctype, "color": "Blue"})
+		block("shortcut", {"shortcut_name": label, "col": 3})
+
+	header("Waiting right now")
+	for label, doctype, filters in QUICK_LISTS:
+		ws.append("quick_lists", {"label": label, "document_type": doctype, "quick_list_filter": json.dumps(filters)})
+		block("quick_list", {"quick_list_name": label, "col": 6})
+
+	header("Insights")
+	for i, spec in enumerate(CHARTS):
+		ws.append("charts", {"chart_name": spec["chart_name"], "label": spec["chart_name"]})
+		block("chart", {"chart_name": spec["chart_name"], "col": 6})
+
+	header("Contract to billing")
+	for section, links in MENU:
 		ws.append("links", {"type": "Card Break", "label": section, "hidden": 0, "is_query_report": 0, "link_count": len(links), "onboard": 0})
-		for label, doctype, _icon in links:
-			ws.append("links", {"type": "Link", "label": label, "link_type": "DocType", "link_to": doctype, "hidden": 0, "is_query_report": 0, "onboard": 0})
-		content.append({"id": f"dse_c{i}", "type": "card", "data": {"card_name": section, "col": 4}})
+		for label, target, _icon in links:
+			is_report = target in REPORTS
+			ws.append(
+				"links",
+				{
+					"type": "Link", "label": label, "link_type": "Report" if is_report else "DocType", "link_to": target,
+					"hidden": 0, "is_query_report": 1 if is_report else 0, "onboard": 0,
+				},
+			)
+		block("card", {"card_name": section, "col": 4})
 
 	ws.content = json.dumps(content)
 	ws.flags.ignore_permissions = True

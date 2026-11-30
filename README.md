@@ -10,6 +10,8 @@ It runs on ERPNext's own doctypes (Contract, BOM, Material Request, Purchase Ord
 - **Two approvals on every purchase order:** first the Managing Director, then the vendor. Goods cannot be received until the vendor accepts.
 - **Vendor page:** vendors accept or reject their orders at `/vendor-approvals`.
 - **AI draft (optional):** proposes specification lines from a written scope of work, for a person to check.
+- **Dashboard:** the Construction home page shows how many purchase orders are waiting for the MD, waiting for the vendor, approved and rejected, with lists of what is waiting right now and six charts.
+- **Pending approvals page:** every order waiting for an approval, who it is waiting for, since when, and for how many days.
 - **A Construction module:** its own desktop icon and a menu listing the whole flow in order.
 
 ![Flow](docs/flow.svg)
@@ -114,6 +116,21 @@ Open http://dse.localhost:8000, log in, and click the **Construction** icon on t
 
 [docs/TESTING-GUIDE.md](docs/TESTING-GUIDE.md) walks through all 12 steps with the exact numbers to expect, the rejection paths, and the actions that must be refused. A [PDF copy](docs/Construction-flow-testing-guide.pdf) is in the same folder.
 
+## Dashboard and pending approvals
+
+Open **Construction** from the desktop. The home page is the dashboard:
+
+| Section | What it shows |
+|---|---|
+| Purchase order approvals | Cards: orders waiting for the MD, waiting for the vendor, approved, rejected; approved value, value awaiting approval; contracts signed and in draft |
+| Waiting right now | Two lists: orders waiting for the MD, and orders waiting for the vendor |
+| Insights | Orders by approval status (count and value), orders approved per month, orders raised per month, approved value by supplier, contract value signed per month |
+| Contract to billing | Links to every step of the flow |
+
+**Pending Approvals** in the menu opens a separate page with one row per waiting order. The top of the page gives the count and value waiting for the MD and for the vendor and the longest wait in days, with a chart comparing the two. Filter it by who the order is waiting for, supplier or order date, or tick the box to also see rejected orders that are back with the office. Orders waiting longest are listed first.
+
+The dashboard and the page respect ERPNext permissions: anyone who can read purchase orders sees them, and vendor logins cannot.
+
 ## How the numbers are worked out
 
 **Quantity of a specification line** = Nos × every dimension that is filled in.
@@ -157,20 +174,25 @@ bench --site dse.localhost execute dse.tests.flow.run
 bench --site dse.localhost execute dse.tests.scenarios.run
 ```
 
-The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (170 checks). They create real documents on the site, so run them on a test site.
+```bash
+bench --site dse.localhost execute dse.tests.dashboard.run
+```
+
+The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (170 checks). The third checks that the dashboard cards, charts and the pending approvals page show the right numbers (32 checks). They create real documents on the site, so run them on a test site.
 
 ## Project layout
 
 ```
 dse/
   hooks.py                    wiring: form scripts, document events, desktop icon
-  setup/install.py            custom fields, role, workflow, workspace (applied on install and migrate)
+  setup/install.py            custom fields, role, workflow, dashboard, workspace (applied on install and migrate)
   setup/company.py            company setup, sample data, demo logins
   api/contract.py             quantities, bill of materials, Sales Order, Material Request
   api/purchase_order.py       approval rules, decision stamps, the vendor's action
   api/ai.py                   AI draft of specification lines
   construction/doctype/       specification line, drawing, material line, settings
   construction/sidebar/       the Construction module menu
+  construction/report/        the Pending Purchase Order Approvals page
   public/js/                  additions to the Contract and Purchase Order forms
   www/vendor-approvals.*      the vendor's page
   tests/                      flow.py and scenarios.py

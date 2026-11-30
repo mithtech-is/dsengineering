@@ -58,6 +58,7 @@ def validate(doc, method=None):
 		if new == APPROVED:
 			doc.dse_vendor_rejection_reason = None
 	elif new == PENDING_MD:
+		doc.dse_sent_for_approval_on = now
 		# Resubmitted after a revision: clear the earlier decisions.
 		for field in (
 			"dse_md_decision_by",
