@@ -1,0 +1,80 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "drawing_no",
+  "title",
+  "drawing_type",
+  "revision",
+  "cb1",
+  "file",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "drawing_no",
+   "label": "Drawing No",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "title",
+   "label": "Title",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "drawing_type",
+   "label": "Type",
+   "fieldtype": "Select",
+   "options": "Plan\nElevation\nSection\nStructural\nElectrical\nPlumbing\nOther",
+   "default": "Plan",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "revision",
+   "label": "Revision",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "file",
+   "label": "Drawing File",
+   "fieldtype": "Attach",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "issingle": 0,
+ "links": [],
+ "modified": "2026-11-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Construction",
+ "name": "DSE Drawing",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "editable_grid": 1
+}

@@ -53,3 +53,8 @@ jspm_packages/
 
 # Aider AI Chat
 .aider*
+
+# Never commit generated logins or local credentials
+demo-logins.txt
+CREDENTIALS.txt
+*.env

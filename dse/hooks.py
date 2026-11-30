@@ -279,3 +279,42 @@ app_license = "mit"
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+
+# ---------------------------------------------------------------- DSE flow
+
+# Shows "Construction" as its own app on the desktop; it opens the Construction module.
+add_to_apps_screen = [
+	{
+		"name": "dse",
+		"logo": "/assets/dse/images/construction-logo.svg",
+		"title": "Construction",
+		"route": "/desk/construction",
+	}
+]
+
+required_apps = ["erpnext"]
+
+after_install = "dse.setup.install.after_install"
+after_migrate = "dse.setup.install.after_migrate"
+
+# Form scripts added to ERPNext's own doctypes
+doctype_js = {
+	"Contract": "public/js/contract.js",
+	"Purchase Order": "public/js/purchase_order.js",
+}
+
+doc_events = {
+	"Contract": {
+		"validate": "dse.api.contract.validate",
+		"before_submit": "dse.api.contract.before_submit",
+	},
+	"Purchase Order": {
+		"validate": "dse.api.purchase_order.validate",
+		"before_submit": "dse.api.purchase_order.before_submit",
+	},
+}
+
+# Portal menu entry for vendors
+standard_portal_menu_items = [
+	{"title": "PO Approvals", "route": "/vendor-approvals", "role": "Supplier"},
+]

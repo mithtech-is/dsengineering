@@ -1,0 +1,93 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="dse-vendor my-4">
+	<h2>{{ _("Purchase Orders Awaiting Your Approval") }}</h2>
+
+	{% if not is_vendor %}
+	<div class="alert alert-warning mt-4">
+		{{ _("Your login is not linked to a supplier. Ask the purchase team to add you as a portal user on your Supplier record.") }}
+	</div>
+	{% elif not orders %}
+	<div class="alert alert-info mt-4">{{ _("There are no purchase orders waiting for your approval.") }}</div>
+	{% endif %}
+
+	{% for po in orders %}
+	<div class="card my-4" data-po="{{ po.name }}">
+		<div class="card-body">
+			<div class="d-flex justify-content-between flex-wrap">
+				<h4 class="mb-1">{{ po.name }}</h4>
+				<h4 class="mb-1">{{ frappe.format_value(po.grand_total, {"fieldtype": "Currency", "options": "currency"}, po) }}</h4>
+			</div>
+			<p class="text-muted">
+				{{ po.supplier_name }} &middot; {{ _("Order date") }}: {{ frappe.format_date(po.transaction_date) }}
+				{% if po.schedule_date %}&middot; {{ _("Required by") }}: {{ frappe.format_date(po.schedule_date) }}{% endif %}
+			</p>
+			<div class="table-responsive">
+				<table class="table table-sm">
+					<thead>
+						<tr>
+							<th>{{ _("Item") }}</th>
+							<th class="text-right">{{ _("Qty") }}</th>
+							<th>{{ _("UOM") }}</th>
+							<th class="text-right">{{ _("Rate") }}</th>
+							<th class="text-right">{{ _("Amount") }}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{% for item in po["items"] %}
+						<tr>
+							<td>{{ item.item_name or item.item_code }}</td>
+							<td class="text-right">{{ frappe.format_value(item.qty, {"fieldtype": "Float"}) }}</td>
+							<td>{{ item.uom }}</td>
+							<td class="text-right">{{ frappe.format_value(item.rate, {"fieldtype": "Currency", "options": "currency"}, po) }}</td>
+							<td class="text-right">{{ frappe.format_value(item.amount, {"fieldtype": "Currency", "options": "currency"}, po) }}</td>
+						</tr>
+						{% endfor %}
+					</tbody>
+				</table>
+			</div>
+			<div class="form-group">
+				<label for="reason-{{ po.name }}">{{ _("Reason (required only if you reject)") }}</label>
+				<textarea class="form-control dse-reason" id="reason-{{ po.name }}" rows="2"></textarea>
+			</div>
+			<button class="btn btn-primary dse-decide" data-decision="accept">{{ _("Accept Order") }}</button>
+			<button class="btn btn-danger dse-decide ml-2" data-decision="reject">{{ _("Reject Order") }}</button>
+		</div>
+	</div>
+	{% endfor %}
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+frappe.ready(function () {
+	document.querySelectorAll(".dse-decide").forEach(function (button) {
+		button.addEventListener("click", function () {
+			var card = button.closest("[data-po]");
+			var decision = button.dataset.decision;
+			var reason = card.querySelector(".dse-reason").value.trim();
+			if (decision === "reject" && !reason) {
+				frappe.msgprint({{ _("Please give a reason for rejecting.") | tojson }});
+				return;
+			}
+			card.querySelectorAll(".dse-decide").forEach(function (b) { b.disabled = true; });
+			frappe.call({
+				method: "dse.api.purchase_order.vendor_decide",
+				args: { purchase_order: card.dataset.po, decision: decision, reason: reason },
+				callback: function (r) {
+					if (r.message) {
+						card.querySelector(".card-body").innerHTML =
+							'<h4 class="mb-0">' + frappe.utils.escape_html(r.message.name) + " &mdash; " +
+							frappe.utils.escape_html(r.message.workflow_state) + "</h4>";
+					}
+				},
+				error: function () {
+					card.querySelectorAll(".dse-decide").forEach(function (b) { b.disabled = false; });
+				},
+			});
+		});
+	});
+});
+</script>
+{% endblock %}

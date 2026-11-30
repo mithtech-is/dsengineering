@@ -1,0 +1,164 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "component",
+  "work_item",
+  "is_deduction",
+  "ai_suggested",
+  "cb_dim",
+  "nos",
+  "length",
+  "width",
+  "height",
+  "sb_qty",
+  "uom",
+  "quantity",
+  "cb_amt",
+  "rate",
+  "amount",
+  "sb_desc",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "component",
+   "label": "Component",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "What is being built, e.g. Ground floor east wall"
+  },
+  {
+   "fieldname": "work_item",
+   "label": "Work Item",
+   "fieldtype": "Link",
+   "options": "Item",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Item whose BOM is the material recipe per unit of work"
+  },
+  {
+   "fieldname": "is_deduction",
+   "label": "Deduction",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Tick for openings (doors, windows) to subtract"
+  },
+  {
+   "fieldname": "ai_suggested",
+   "label": "AI Suggested",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_dim",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "nos",
+   "label": "Nos",
+   "fieldtype": "Float",
+   "default": "1",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Number of identical components"
+  },
+  {
+   "fieldname": "length",
+   "label": "Length",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1,
+   "precision": "3"
+  },
+  {
+   "fieldname": "width",
+   "label": "Width / Thickness",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1,
+   "precision": "3",
+   "description": "Wall thickness for walls"
+  },
+  {
+   "fieldname": "height",
+   "label": "Height / Depth",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1,
+   "precision": "3"
+  },
+  {
+   "fieldname": "sb_qty",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "uom",
+   "label": "UOM",
+   "fieldtype": "Link",
+   "options": "UOM",
+   "read_only": 1,
+   "fetch_from": "work_item.stock_uom"
+  },
+  {
+   "fieldname": "quantity",
+   "label": "Quantity",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "precision": "3",
+   "description": "Nos x every dimension that is filled in"
+  },
+  {
+   "fieldname": "cb_amt",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "rate",
+   "label": "Rate",
+   "fieldtype": "Currency",
+   "options": "Company:company:default_currency",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "amount",
+   "label": "Amount",
+   "fieldtype": "Currency",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "sb_desc",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "issingle": 0,
+ "links": [],
+ "modified": "2026-11-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Construction",
+ "name": "DSE Specification Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "editable_grid": 1
+}
