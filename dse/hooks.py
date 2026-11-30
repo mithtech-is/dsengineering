@@ -303,14 +303,24 @@ doctype_js = {
 	"Purchase Order": "public/js/purchase_order.js",
 }
 
+_refresh_charts = "dse.api.dashboard.clear_chart_cache"
+
 doc_events = {
 	"Contract": {
 		"validate": "dse.api.contract.validate",
 		"before_submit": "dse.api.contract.before_submit",
+		"on_update": _refresh_charts,
+		"on_submit": _refresh_charts,
+		"on_cancel": _refresh_charts,
+		"on_trash": _refresh_charts,
 	},
 	"Purchase Order": {
 		"validate": "dse.api.purchase_order.validate",
 		"before_submit": "dse.api.purchase_order.before_submit",
+		"on_update": _refresh_charts,
+		"on_submit": _refresh_charts,
+		"on_cancel": _refresh_charts,
+		"on_trash": _refresh_charts,
 	},
 }
 

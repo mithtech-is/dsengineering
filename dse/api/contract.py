@@ -36,6 +36,7 @@ def validate(doc, method=None):
 
 def before_submit(doc, method=None):
 	"""Signing the contract freezes the bill of materials."""
+	doc.dse_signed_on = nowdate()
 	if not doc.get("dse_specification"):
 		return
 	calculate_specification(doc)

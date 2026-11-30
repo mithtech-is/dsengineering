@@ -99,8 +99,18 @@ def make_custom_fields():
 				read_only=1,
 				insert_after="dse_sb_spec_total",
 			),
+			dict(
+				fieldname="dse_signed_on",
+				label="Signed (Submitted) On",
+				fieldtype="Date",
+				read_only=1,
+				no_copy=1,
+				allow_on_submit=1,
+				insert_after="dse_total_contract_value",
+				description="Set when the contract is submitted. The dashboard counts contract value in this month.",
+			),
 			# --- Drawings
-			dict(fieldname="dse_tab_drawings", label="Drawings", fieldtype="Tab Break", insert_after="dse_total_contract_value"),
+			dict(fieldname="dse_tab_drawings", label="Drawings", fieldtype="Tab Break", insert_after="dse_signed_on"),
 			dict(fieldname="dse_drawings", label="Drawings", fieldtype="Table", options="DSE Drawing", insert_after="dse_tab_drawings"),
 			# --- Bill of materials
 			dict(fieldname="dse_tab_bom", label="Bill of Materials", fieldtype="Tab Break", insert_after="dse_drawings"),
@@ -279,14 +289,19 @@ def _po_state(*states):
 
 # Number cards on the home page: (label, doctype, function, sum field, filters, colour)
 NUMBER_CARDS = [
-	("Orders Waiting for MD", PO, "Count", None, _po_state("Pending MD Approval"), "#f59e0b"),
-	("Orders Waiting for Vendor", PO, "Count", None, _po_state("Pending Vendor Approval"), "#3b82f6"),
-	("Orders Approved", PO, "Count", None, _po_state("Approved"), "#16a34a"),
-	("Orders Rejected", PO, "Count", None, _po_state("Rejected by MD", "Rejected by Vendor"), "#dc2626"),
-	("Approved Order Value", PO, "Sum", "grand_total", _po_state("Approved"), "#16a34a"),
-	("Order Value Awaiting Approval", PO, "Sum", "grand_total", _po_state("Pending MD Approval", "Pending Vendor Approval"), "#f59e0b"),
+	("Waiting for MD", PO, "Count", None, _po_state("Pending MD Approval"), "#f59e0b"),
+	("Waiting for Vendor", PO, "Count", None, _po_state("Pending Vendor Approval"), "#3b82f6"),
+	("Approved Orders", PO, "Count", None, _po_state("Approved"), "#16a34a"),
+	("Rejected, with Office", PO, "Count", None, _po_state("Rejected by MD", "Rejected by Vendor"), "#dc2626"),
+	("Approved Value", PO, "Sum", "grand_total", _po_state("Approved"), "#16a34a"),
+	("Value Awaiting Approval", PO, "Sum", "grand_total", _po_state("Pending MD Approval", "Pending Vendor Approval"), "#f59e0b"),
 	("Contracts Signed", "Contract", "Count", None, [["Contract", "docstatus", "=", 1, False]], "#16a34a"),
 	("Contracts in Draft", "Contract", "Count", None, [["Contract", "docstatus", "=", 0, False]], "#64748b"),
+]
+
+OLD_NUMBER_CARDS = [
+	"Orders Waiting for MD", "Orders Waiting for Vendor", "Orders Approved", "Orders Rejected",
+	"Approved Order Value", "Order Value Awaiting Approval",
 ]
 
 # Charts on the home page. Each dict is the Dashboard Chart's own fields.
@@ -315,7 +330,7 @@ CHARTS = [
 	),
 	dict(
 		chart_name="Contract Value Signed per Month", chart_type="Sum", document_type="Contract", type="Bar", timeseries=1,
-		based_on="start_date", value_based_on="dse_total_contract_value", timespan="Last Year", time_interval="Monthly",
+		based_on="dse_signed_on", value_based_on="dse_total_contract_value", timespan="Last Year", time_interval="Monthly",
 		color="#3b82f6", filters_json=json.dumps([["Contract", "docstatus", "=", 1, False]]),
 	),
 ]
@@ -329,6 +344,13 @@ QUICK_LISTS = [
 
 def make_dashboard():
 	"""Number cards and charts for the Construction home page."""
+	# Contracts signed before the signed-on date existed: use the day they were submitted.
+	frappe.db.sql("update `tabContract` set dse_signed_on = date(modified) where docstatus = 1 and dse_signed_on is null")
+	# Cards from earlier versions that were renamed.
+	for old in OLD_NUMBER_CARDS:
+		if frappe.db.exists("Number Card", old):
+			frappe.delete_doc("Number Card", old, force=True, ignore_permissions=True)
+
 	for label, doctype, function, sum_field, filters, color in NUMBER_CARDS:
 		card = frappe.get_doc("Number Card", label) if frappe.db.exists("Number Card", label) else frappe.new_doc("Number Card")
 		card.update(
@@ -347,6 +369,10 @@ def make_dashboard():
 		chart.update(dict(is_public=1, module="Construction", **spec))
 		chart.flags.ignore_permissions = True
 		chart.save()
+
+	from dse.api.dashboard import clear_all
+
+	clear_all()
 
 
 def make_workspace():

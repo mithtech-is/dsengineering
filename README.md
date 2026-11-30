@@ -122,12 +122,14 @@ Open **Construction** from the desktop. The home page is the dashboard:
 
 | Section | What it shows |
 |---|---|
-| Purchase order approvals | Cards: orders waiting for the MD, waiting for the vendor, approved, rejected; approved value, value awaiting approval; contracts signed and in draft |
+| Purchase order approvals | Cards: waiting for the MD, waiting for the vendor, approved orders, rejected and back with the office; approved value, value awaiting approval; contracts signed and in draft |
 | Waiting right now | Two lists: orders waiting for the MD, and orders waiting for the vendor |
 | Insights | Orders by approval status (count and value), orders approved per month, orders raised per month, approved value by supplier, contract value signed per month |
 | Contract to billing | Links to every step of the flow |
 
 **Pending Approvals** in the menu opens a separate page with one row per waiting order. The top of the page gives the count and value waiting for the MD and for the vendor and the longest wait in days, with a chart comparing the two. Filter it by who the order is waiting for, supplier or order date, or tick the box to also see rejected orders that are back with the office. Orders waiting longest are listed first.
+
+Every figure is live. Cards and lists are read from the database each time; the charts are recalculated whenever a purchase order or contract changes, so they always agree with the cards.
 
 The dashboard and the page respect ERPNext permissions: anyone who can read purchase orders sees them, and vendor logins cannot.
 
@@ -178,7 +180,7 @@ bench --site dse.localhost execute dse.tests.scenarios.run
 bench --site dse.localhost execute dse.tests.dashboard.run
 ```
 
-The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (170 checks). The third checks that the dashboard cards, charts and the pending approvals page show the right numbers (32 checks). They create real documents on the site, so run them on a test site.
+The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (170 checks). The third compares every dashboard card, list, chart and the pending approvals page with the database (39 checks). They create real documents on the site, so run them on a test site.
 
 ## Project layout
 
@@ -190,6 +192,7 @@ dse/
   api/contract.py             quantities, bill of materials, Sales Order, Material Request
   api/purchase_order.py       approval rules, decision stamps, the vendor's action
   api/ai.py                   AI draft of specification lines
+  api/dashboard.py            keeps dashboard charts in step with the data
   construction/doctype/       specification line, drawing, material line, settings
   construction/sidebar/       the Construction module menu
   construction/report/        the Pending Purchase Order Approvals page

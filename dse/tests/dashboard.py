@@ -31,31 +31,68 @@ def run():
 
 	# number cards
 	expected = {
-		"Orders Waiting for MD": md, "Orders Waiting for Vendor": vendor, "Orders Approved": approved, "Orders Rejected": rejected,
-		"Approved Order Value": value("Approved"),
-		"Order Value Awaiting Approval": value("Pending MD Approval") + value("Pending Vendor Approval"),
+		"Waiting for MD": md, "Waiting for Vendor": vendor, "Approved Orders": approved, "Rejected, with Office": rejected,
+		"Approved Value": value("Approved"),
+		"Value Awaiting Approval": value("Pending MD Approval") + value("Pending Vendor Approval"),
 		"Contracts Signed": frappe.db.count("Contract", {"docstatus": 1}), "Contracts in Draft": frappe.db.count("Contract", {"docstatus": 0}),
 	}
 	for label, want in expected.items():
 		card = frappe.get_doc("Number Card", label)
 		got = flt(get_result(card, card.filters_json))
 		check(f"card '{label}' = {want:,.0f}", abs(got - flt(want)) < 0.01, f"card shows {got}")
+	check("no card title is long enough to be cut off", all(len(label) <= 24 for label in expected))
 
-	# charts
+	# the two lists on the home page: exactly the orders in that state, nothing else
+	ws = frappe.get_doc("Workspace", "Construction")
+	for ql in ws.quick_lists:
+		state = "Pending MD Approval" if ql.label == "Waiting for MD" else "Pending Vendor Approval"
+		raw = json.loads(ql.quick_list_filter)
+		listed = frappe.get_list("Purchase Order", filters={k: v for k, v in raw.items()}, fields=["name", "workflow_state"], limit_page_length=0)
+		states = {r.workflow_state for r in listed}
+		check(f"list '{ql.label}' holds only orders that are '{state}'", raw == {"workflow_state": ["=", state]} and states <= {state} and len(listed) == count(state), f"filter {raw}, states {states}, {len(listed)} rows")
+
+	# charts: every bar and slice compared with the database
 	from frappe.desk.doctype.dashboard_chart.dashboard_chart import get as get_chart
 
-	for spec in install.CHARTS:
-		try:
-			data = get_chart(chart_name=spec["chart_name"], refresh=1)
-			ok = bool(data.get("labels")) and bool(data.get("datasets"))
-			detail = "no data returned"
-			if spec["chart_name"] == "Purchase Orders by Approval Status":
-				by = dict(zip(data["labels"], data["datasets"][0]["values"]))
-				ok = by.get("Pending MD Approval", 0) == md and by.get("Pending Vendor Approval", 0) == vendor and by.get("Approved", 0) == approved
-				detail = str(by)
-			check(f"chart '{spec['chart_name']}' draws", ok, detail)
-		except Exception as e:
-			check(f"chart '{spec['chart_name']}' draws", False, f"{type(e).__name__}: {str(e)[:150]}")
+	def chart(name, refresh=0):
+		data = get_chart(chart_name=name, refresh=refresh)
+		return dict(zip(data["labels"], [flt(v) for v in data["datasets"][0]["values"]]))
+
+	def sql_map(query):
+		return {str(k): flt(v) for k, v in frappe.db.sql(query)}
+
+	def same(got, want):
+		got = {k: v for k, v in got.items() if v}
+		want = {k: v for k, v in want.items() if v}
+		return got.keys() == want.keys() and all(abs(got[k] - want[k]) < 0.01 for k in want)
+
+	live = "docstatus < 2"
+	check("graph 'Purchase Orders by Approval Status': every slice matches",
+		same(chart("Purchase Orders by Approval Status"), sql_map(f"select workflow_state, count(*) from `tabPurchase Order` where {live} group by workflow_state")))
+	check("graph 'Purchase Order Value by Approval Status': every bar matches",
+		same(chart("Purchase Order Value by Approval Status"), sql_map(f"select workflow_state, sum(grand_total) from `tabPurchase Order` where {live} group by workflow_state")))
+	check("graph 'Approved Purchase Value by Supplier': every bar matches",
+		same(chart("Approved Purchase Value by Supplier"), sql_map("select supplier, sum(grand_total) from `tabPurchase Order` where workflow_state='Approved' and docstatus < 2 group by supplier")))
+
+	def month_total(name):
+		data = get_chart(chart_name=name)
+		return sum(flt(v) for v in data["datasets"][0]["values"]), flt(data["datasets"][0]["values"][-1])
+
+	year_ago = frappe.utils.add_to_date(frappe.utils.nowdate(), years=-1)
+	month_start = frappe.utils.get_first_day(frappe.utils.nowdate())
+	n_all = frappe.db.sql(f"select count(*) from `tabPurchase Order` where {live} and transaction_date >= %s", year_ago)[0][0]
+	n_month = frappe.db.sql(f"select count(*) from `tabPurchase Order` where {live} and transaction_date >= %s", month_start)[0][0]
+	total, last = month_total("Purchase Orders Raised per Month")
+	check("graph 'Purchase Orders Raised per Month': year total and this month match", total == n_all and last == n_month, f"chart {total}/{last} vs {n_all}/{n_month}")
+	a_all = frappe.db.sql("select count(*) from `tabPurchase Order` where workflow_state='Approved' and docstatus<2 and transaction_date >= %s", year_ago)[0][0]
+	a_month = frappe.db.sql("select count(*) from `tabPurchase Order` where workflow_state='Approved' and docstatus<2 and transaction_date >= %s", month_start)[0][0]
+	total, last = month_total("Purchase Orders Approved per Month")
+	check("graph 'Purchase Orders Approved per Month': year total and this month match", total == a_all and last == a_month == approved if a_all == approved else total == a_all and last == a_month, f"chart {total}/{last} vs {a_all}/{a_month}")
+	c_all = flt(frappe.db.sql("select sum(dse_total_contract_value) from `tabContract` where docstatus=1 and dse_signed_on >= %s", year_ago)[0][0])
+	c_month = flt(frappe.db.sql("select sum(dse_total_contract_value) from `tabContract` where docstatus=1 and dse_signed_on >= %s", month_start)[0][0])
+	total, last = month_total("Contract Value Signed per Month")
+	check("graph 'Contract Value Signed per Month': year total and this month match", abs(total - c_all) < 0.01 and abs(last - c_month) < 0.01, f"chart {total}/{last} vs {c_all}/{c_month}")
+	check("every signed contract has its signing date", frappe.db.count("Contract", {"docstatus": 1, "dse_signed_on": ["is", "not set"]}) == 0)
 
 	# report
 	def report(user=MD, **filters):
@@ -108,6 +145,23 @@ def run():
 	check("a new order adds 1 to 'Waiting for MD'", mid["Waiting for MD"] == b["Waiting for MD"] + 1)
 	check("MD approval moves it from MD to vendor", after_md["Waiting for MD"] == b["Waiting for MD"] and after_md["Waiting for Vendor"] == b["Waiting for Vendor"] + 1)
 	check("vendor acceptance takes it off the page", end["Waiting for Vendor"] == b["Waiting for Vendor"] and end["Waiting for MD"] == b["Waiting for MD"])
+
+	# graphs must follow the data without anyone pressing refresh
+	frappe.set_user(MD)
+	before_chart = chart("Purchase Orders by Approval Status")
+	po2 = new_po()
+	act(BUYER, po2, "Submit for MD Approval")
+	frappe.set_user(MD)
+	mid_chart = chart("Purchase Orders by Approval Status")
+	check("a new order waiting for the MD shows on the status graph straight away", mid_chart.get("Pending MD Approval", 0) == before_chart.get("Pending MD Approval", 0) + 1, f"{before_chart} -> {mid_chart}")
+	act(MD, po2, "Approve")
+	frappe.set_user(MD)
+	end_chart = chart("Purchase Orders by Approval Status")
+	check("after MD approval the graph moves it to the vendor slice", end_chart.get("Pending Vendor Approval", 0) == before_chart.get("Pending Vendor Approval", 0) + 1 and end_chart.get("Pending MD Approval", 0) == before_chart.get("Pending MD Approval", 0))
+	card_md = flt(get_result(frappe.get_doc("Number Card", "Waiting for MD"), frappe.get_doc("Number Card", "Waiting for MD").filters_json))
+	card_vendor = flt(get_result(frappe.get_doc("Number Card", "Waiting for Vendor"), frappe.get_doc("Number Card", "Waiting for Vendor").filters_json))
+	page = {s["label"]: s["value"] for s in report()["report_summary"]}
+	check("cards, status graph and the pending page all agree with each other", card_md == end_chart.get("Pending MD Approval", 0) == page["Waiting for MD"] and card_vendor == end_chart.get("Pending Vendor Approval", 0) == page["Waiting for Vendor"], f"cards {card_md}/{card_vendor}, graph {end_chart.get('Pending MD Approval')}/{end_chart.get('Pending Vendor Approval')}, page {page['Waiting for MD']}/{page['Waiting for Vendor']}")
 
 	frappe.set_user("Administrator")
 	ws = frappe.get_doc("Workspace", "Construction")
