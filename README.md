@@ -16,8 +16,6 @@ It runs on ERPNext's own doctypes (Contract, BOM, Material Request, Purchase Ord
 
 ![Flow](docs/flow.svg)
 
-*The diagram is from the original plan. In this app the steps map onto ERPNext doctypes as shown in the table below.*
-
 ## The flow
 
 | # | Step | Where in ERPNext | Who |
