@@ -104,6 +104,14 @@ The generated passwords are written to `demo-logins.txt` in the `sites` folder o
 | `purchase@dse.localhost` | Office staff |
 | `vendor@dse.localhost` | Vendor |
 
+**4. Optional: demo data that shows the whole flow:**
+
+```bash
+bench --site dse.localhost execute dse.setup.demo.seed_demo_flow
+```
+
+It adds three jobs: one finished end to end, one in progress with purchase orders waiting for the MD, waiting for the vendor, approved and rejected, and one draft contract to walk through yourself. See [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md).
+
 Then start the bench and open the site:
 
 ```bash
@@ -189,6 +197,7 @@ dse/
   hooks.py                    wiring: form scripts, document events, desktop icon
   setup/install.py            custom fields, role, workflow, dashboard, workspace (applied on install and migrate)
   setup/company.py            company setup, sample data, demo logins
+  setup/demo.py               demo jobs with documents at every stage of the flow
   api/contract.py             quantities, bill of materials, Sales Order, Material Request
   api/purchase_order.py       approval rules, decision stamps, the vendor's action
   api/ai.py                   AI draft of specification lines

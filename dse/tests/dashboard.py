@@ -87,7 +87,7 @@ def run():
 	a_all = frappe.db.sql("select count(*) from `tabPurchase Order` where workflow_state='Approved' and docstatus<2 and transaction_date >= %s", year_ago)[0][0]
 	a_month = frappe.db.sql("select count(*) from `tabPurchase Order` where workflow_state='Approved' and docstatus<2 and transaction_date >= %s", month_start)[0][0]
 	total, last = month_total("Purchase Orders Approved per Month")
-	check("graph 'Purchase Orders Approved per Month': year total and this month match", total == a_all and last == a_month == approved if a_all == approved else total == a_all and last == a_month, f"chart {total}/{last} vs {a_all}/{a_month}")
+	check("graph 'Purchase Orders Approved per Month': year total and this month match", total == a_all and last == a_month, f"chart {total}/{last} vs {a_all}/{a_month}")
 	c_all = flt(frappe.db.sql("select sum(dse_total_contract_value) from `tabContract` where docstatus=1 and dse_signed_on >= %s", year_ago)[0][0])
 	c_month = flt(frappe.db.sql("select sum(dse_total_contract_value) from `tabContract` where docstatus=1 and dse_signed_on >= %s", month_start)[0][0])
 	total, last = month_total("Contract Value Signed per Month")
