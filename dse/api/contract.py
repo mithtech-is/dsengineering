@@ -35,12 +35,23 @@ def validate(doc, method=None):
 
 
 def before_submit(doc, method=None):
-	"""Signing the contract freezes the bill of materials."""
+	"""Submitting is signing: it marks the contract signed and freezes the bill of materials."""
 	doc.dse_signed_on = nowdate()
+	mark_signed(doc)
 	if not doc.get("dse_specification"):
 		return
 	calculate_specification(doc)
 	calculate_bom(doc, status="Final")
+
+
+def mark_signed(doc):
+	"""In this flow the MD submits a contract once the customer has agreed to it, so a
+	submitted contract is a signed one. Without this ERPNext keeps showing it as Unsigned."""
+	if not doc.is_signed:
+		doc.is_signed = 1
+		doc.signee = doc.signee or doc.party_full_name or doc.party_name
+		doc.signed_on = doc.signed_on or now_datetime()
+	doc.update_contract_status()
 
 
 # ---------------------------------------------------------------- calculation

@@ -1,7 +1,8 @@
-"""Purchase orders that are waiting for an approval, and who they are waiting for.
+"""Everything that is waiting for an approval, and who it is waiting for.
 
-One row per order. The summary at the top and the chart split the same orders into
-"waiting for the MD" and "waiting for the vendor".
+One row per document: purchase orders waiting for the MD or the vendor, and contracts that
+are still drafts waiting for the MD to sign them. The summary at the top and the chart
+count the same rows.
 """
 
 import frappe
@@ -9,6 +10,8 @@ from frappe import _
 from frappe.utils import flt, get_datetime, now_datetime
 
 from dse.api.purchase_order import PENDING_MD, PENDING_VENDOR, REJECTED_MD, REJECTED_VENDOR
+
+CONTRACT_DRAFT = "Contract to sign"
 
 WAITING_ON = {
 	PENDING_MD: "Managing Director",
@@ -26,10 +29,11 @@ def execute(filters=None):
 
 def get_columns():
 	return [
-		{"fieldname": "name", "label": _("Purchase Order"), "fieldtype": "Link", "options": "Purchase Order", "width": 190},
+		{"fieldname": "document_type", "label": _("Type"), "fieldtype": "Data", "width": 130},
+		{"fieldname": "name", "label": _("Document"), "fieldtype": "Dynamic Link", "options": "document_type", "width": 190},
 		{"fieldname": "waiting_on", "label": _("Waiting On"), "fieldtype": "Data", "width": 190},
-		{"fieldname": "supplier_name", "label": _("Supplier"), "fieldtype": "Data", "width": 210},
-		{"fieldname": "transaction_date", "label": _("Order Date"), "fieldtype": "Date", "width": 110},
+		{"fieldname": "supplier_name", "label": _("Supplier / Customer"), "fieldtype": "Data", "width": 210},
+		{"fieldname": "transaction_date", "label": _("Date"), "fieldtype": "Date", "width": 110},
 		{"fieldname": "grand_total", "label": _("Amount"), "fieldtype": "Currency", "options": "currency", "width": 130},
 		{"fieldname": "waiting_since", "label": _("Waiting Since"), "fieldtype": "Datetime", "width": 170},
 		{"fieldname": "days_waiting", "label": _("Days Waiting"), "fieldtype": "Int", "width": 110},
@@ -88,6 +92,7 @@ def get_rows(filters):
 		since = get_datetime(since or po.modified)
 		rows.append(
 			{
+				"document_type": "Purchase Order",
 				"name": po.name,
 				"waiting_on": WAITING_ON[state],
 				"state": state,
@@ -102,8 +107,46 @@ def get_rows(filters):
 				"reason": po.dse_md_rejection_reason if state == REJECTED_MD else po.dse_vendor_rejection_reason if state == REJECTED_VENDOR else None,
 			}
 		)
+	rows += get_contract_rows(filters, now)
 	# Longest wait first: those are the ones to chase.
 	rows.sort(key=lambda r: r["waiting_since"])
+	return rows
+
+
+def get_contract_rows(filters, now):
+	"""Draft contracts: they wait for the MD to check and submit (sign) them."""
+	if filters.waiting_on == "Vendor" or filters.supplier:
+		return []
+	conditions = {"docstatus": 0}
+	if filters.from_date and filters.to_date:
+		conditions["creation"] = ["between", [filters.from_date, filters.to_date]]
+	contracts = frappe.get_list(
+		"Contract",
+		filters=conditions,
+		fields=["name", "party_name", "party_full_name", "creation", "modified", "owner", "dse_total_contract_value"],
+		limit_page_length=0,
+	)
+	currency = frappe.defaults.get_global_default("currency")
+	rows = []
+	for c in contracts:
+		since = get_datetime(c.creation)
+		rows.append(
+			{
+				"document_type": "Contract",
+				"name": c.name,
+				"waiting_on": "Managing Director",
+				"state": CONTRACT_DRAFT,
+				"supplier_name": c.party_full_name or c.party_name,
+				"transaction_date": since.date(),
+				"grand_total": flt(c.dse_total_contract_value),
+				"currency": currency,
+				"waiting_since": since,
+				"days_waiting": max((now - since).days, 0),
+				"raised_by": c.owner,
+				"md_decision_by": None,
+				"reason": None,
+			}
+		)
 	return rows
 
 
@@ -113,8 +156,9 @@ def get_summary(rows):
 		return sum(r[field] for r in picked) if field else len(picked)
 
 	currency = rows[0]["currency"] if rows else frappe.defaults.get_global_default("currency")
-	oldest = max((r["days_waiting"] for r in rows if r["state"] in (PENDING_MD, PENDING_VENDOR)), default=0)
+	oldest = max((r["days_waiting"] for r in rows if r["state"] in (PENDING_MD, PENDING_VENDOR, CONTRACT_DRAFT)), default=0)
 	return [
+		{"label": _("Contracts to Sign"), "value": total(CONTRACT_DRAFT), "datatype": "Int", "indicator": "Orange"},
 		{"label": _("Waiting for MD"), "value": total(PENDING_MD), "datatype": "Int", "indicator": "Orange"},
 		{"label": _("Value Waiting for MD"), "value": total(PENDING_MD, "grand_total"), "datatype": "Currency", "currency": currency, "indicator": "Orange"},
 		{"label": _("Waiting for Vendor"), "value": total(PENDING_VENDOR), "datatype": "Int", "indicator": "Blue"},
@@ -126,12 +170,13 @@ def get_summary(rows):
 def get_chart(rows):
 	md = len([r for r in rows if r["state"] == PENDING_MD])
 	vendor = len([r for r in rows if r["state"] == PENDING_VENDOR])
-	if not (md or vendor):
+	contracts = len([r for r in rows if r["state"] == CONTRACT_DRAFT])
+	if not (md or vendor or contracts):
 		return None
 	return {
 		"data": {
-			"labels": [_("Waiting for MD"), _("Waiting for Vendor")],
-			"datasets": [{"name": _("Purchase Orders"), "values": [md, vendor]}],
+			"labels": [_("Contracts to Sign"), _("Orders Waiting for MD"), _("Orders Waiting for Vendor")],
+			"datasets": [{"name": _("Documents"), "values": [contracts, md, vendor]}],
 		},
 		"type": "bar",
 		"colors": ["#f59e0b"],

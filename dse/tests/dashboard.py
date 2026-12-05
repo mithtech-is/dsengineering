@@ -34,8 +34,10 @@ def run():
 		"Waiting for MD": md, "Waiting for Vendor": vendor, "Approved Orders": approved, "Rejected, with Office": rejected,
 		"Approved Value": value("Approved"),
 		"Value Awaiting Approval": value("Pending MD Approval") + value("Pending Vendor Approval"),
-		"Contracts Signed": frappe.db.count("Contract", {"docstatus": 1}), "Contracts in Draft": frappe.db.count("Contract", {"docstatus": 0}),
+		"Contracts Signed": frappe.db.count("Contract", {"docstatus": 1}), "Contracts to Sign": frappe.db.count("Contract", {"docstatus": 0}),
+		"Signed, Not Yet Ordered": frappe.db.sql("select count(*) from `tabContract` where docstatus=1 and ifnull(dse_material_request,'')=''")[0][0],
 	}
+	drafts = frappe.db.count("Contract", {"docstatus": 0})
 	for label, want in expected.items():
 		card = frappe.get_doc("Number Card", label)
 		got = flt(get_result(card, card.filters_json))
@@ -45,6 +47,8 @@ def run():
 	# the two lists on the home page: exactly the orders in that state, nothing else
 	ws = frappe.get_doc("Workspace", "Construction")
 	for ql in ws.quick_lists:
+		if ql.document_type != "Purchase Order":
+			continue
 		state = "Pending MD Approval" if ql.label == "Waiting for MD" else "Pending Vendor Approval"
 		raw = json.loads(ql.quick_list_filter)
 		listed = frappe.get_list("Purchase Order", filters={k: v for k, v in raw.items()}, fields=["name", "workflow_state"], limit_page_length=0)
@@ -102,23 +106,24 @@ def run():
 	out = report()
 	rows = [r for r in out["result"] if isinstance(r, dict)]
 	summary = {s["label"]: s["value"] for s in out["report_summary"]}
-	check("page lists every waiting order", len(rows) == md + vendor, f"{len(rows)} rows vs {md + vendor}")
+	check("page lists every waiting order and every contract to sign", len(rows) == md + vendor + drafts, f"{len(rows)} rows vs {md + vendor + drafts}")
+	check("summary: Contracts to Sign", summary["Contracts to Sign"] == drafts, str(summary))
 	check("summary: Waiting for MD", summary["Waiting for MD"] == md, str(summary))
 	check("summary: Waiting for Vendor", summary["Waiting for Vendor"] == vendor, str(summary))
 	check("summary: values add up", abs(summary["Value Waiting for MD"] - value("Pending MD Approval")) < 0.01 and abs(summary["Value Waiting for Vendor"] - value("Pending Vendor Approval")) < 0.01)
-	check("chart on the page shows the two counts", out["chart"]["data"]["datasets"][0]["values"] == [md, vendor])
+	check("chart on the page shows the three counts", out["chart"]["data"]["datasets"][0]["values"] == [drafts, md, vendor])
 	check("longest wait is listed first", rows == sorted(rows, key=lambda r: r["waiting_since"]))
 	only_md = [r for r in report(waiting_on="Managing Director")["result"] if isinstance(r, dict)]
 	only_vendor = [r for r in report(waiting_on="Vendor")["result"] if isinstance(r, dict)]
-	check("filter 'Managing Director' shows only orders waiting for the MD", len(only_md) == md and all(r["waiting_on"] == "Managing Director" for r in only_md))
+	check("filter 'Managing Director' shows only what waits for the MD (orders and contracts)", len(only_md) == md + drafts and all(r["waiting_on"] == "Managing Director" for r in only_md))
 	check("filter 'Vendor' shows only orders waiting for the vendor", len(only_vendor) == vendor and all(r["waiting_on"] == "Vendor" for r in only_vendor))
 	with_rejected = [r for r in report(include_rejected=1)["result"] if isinstance(r, dict)]
-	check("ticking 'show rejected' adds the rejected orders with their reasons", len(with_rejected) == md + vendor + rejected and all(r["reason"] for r in with_rejected if r["waiting_on"].startswith("Office")))
+	check("ticking 'show rejected' adds the rejected orders with their reasons", len(with_rejected) == md + vendor + rejected + drafts and all(r["reason"] for r in with_rejected if r["waiting_on"].startswith("Office")))
 	supplier = frappe.db.get_value("Supplier", {"supplier_name": "Other Demo Supplier"}, "name")
 	if supplier:
 		n = frappe.db.count("Purchase Order", {"supplier": supplier, "workflow_state": ["in", ["Pending MD Approval", "Pending Vendor Approval"]]})
 		check("supplier filter narrows the list", len([r for r in report(supplier=supplier)["result"] if isinstance(r, dict)]) == n)
-	check("office staff can open the page", len([r for r in report(user=BUYER)["result"] if isinstance(r, dict)]) == md + vendor)
+	check("office staff can open the page", len([r for r in report(user=BUYER)["result"] if isinstance(r, dict)]) == md + vendor + drafts)
 	try:
 		report(user=VENDOR)
 		check("vendor login cannot open the page", False, "it opened")
@@ -165,7 +170,102 @@ def run():
 
 	frappe.set_user("Administrator")
 	ws = frappe.get_doc("Workspace", "Construction")
-	check("home page has 8 number cards, 6 charts and 2 lists", (len(ws.number_cards), len(ws.charts), len(ws.quick_lists)) == (8, 6, 2), str((len(ws.number_cards), len(ws.charts), len(ws.quick_lists))))
+	check("home page has 9 number cards, 6 charts and 4 lists", (len(ws.number_cards), len(ws.charts), len(ws.quick_lists)) == (9, 6, 4), str((len(ws.number_cards), len(ws.charts), len(ws.quick_lists))))
+	check("menu links to the contract progress page", frappe.db.exists("Sidebar Item", {"parent": "Construction", "link_to": "Contract Progress"}))
+
+	# ---- contract progress: a contract is visible, with the right next step, at every stage
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+	from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_receipt
+	from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
+	from erpnext.stock.doctype.material_request.material_request import make_purchase_order
+
+	from dse.api import contract as contract_api
+	from dse.api.progress import contract_progress
+	from dse.tests.scenarios import customer, new_contract, supplier
+
+	def stage(name):
+		frappe.set_user(MD)
+		row = [r for r in contract_progress({"include_complete": 1}) if r["contract"] == name]
+		return (row[0]["stage"], row[0]["waiting_on"]) if row else (None, None)
+
+	def progress_page(**filters):
+		frappe.set_user(MD)
+		return [r for r in run_report("Contract Progress", filters=filters, ignore_prepared_report=True)["result"] if isinstance(r, dict)]
+
+	c = new_contract([{"component": "wall", "work_item": "WRK-BRICK230", "nos": 1, "length": 10, "width": 0.23, "height": 3}])
+	check("a new draft contract shows as 'to be signed', waiting on the MD", stage(c.name) == ("to_sign", "Managing Director"), str(stage(c.name)))
+	check("the draft contract is on the Pending Approvals page", c.name in [r["name"] for r in report()["result"] if isinstance(r, dict)])
+	frappe.set_user(MD)
+	doc = frappe.get_doc("Contract", c.name)
+	doc.submit()
+	frappe.db.commit()
+	check("submitting marks the contract signed (status no longer Unsigned)", doc.is_signed == 1 and doc.status != "Unsigned" and bool(doc.signee), f"{doc.is_signed} {doc.status}")
+	check("signed with nothing raised: 'ordering not started', waiting on the office", stage(c.name) == ("to_order", "Office"), str(stage(c.name)))
+	check("the signed contract has left the Pending Approvals page", c.name not in [r["name"] for r in report()["result"] if isinstance(r, dict)])
+	check("it is on the Contract Progress page with a next step", any(r["contract"] == c.name and "Sales Order" in r["next_step"] for r in progress_page()))
+	so = frappe.get_doc("Sales Order", contract_api.make_sales_order(c.name))
+	so.submit()
+	check("sales order only: still 'ordering not started'", stage(c.name)[0] == "to_order")
+	frappe.set_user(BUYER)
+	mr = frappe.get_doc("Material Request", contract_api.make_material_request(c.name))
+	check("material request in draft: still with the office", stage(c.name)[0] == "to_order")
+	frappe.set_user(BUYER)
+	mr.submit()
+	frappe.db.commit()
+	check("material request submitted: 'purchase order pending'", stage(c.name) == ("to_raise_po", "Office"), str(stage(c.name)))
+	frappe.set_user(BUYER)
+	po_doc = make_purchase_order(mr.name)
+	po_doc.supplier = supplier()
+	po_doc.schedule_date = frappe.utils.add_days(frappe.utils.nowdate(), 7)
+	for item in po_doc.items:
+		item.schedule_date = po_doc.schedule_date
+	po_doc.insert()
+	frappe.db.commit()
+	check("purchase order drafted: 'with office'", stage(c.name) == ("po_with_office", "Office"), str(stage(c.name)))
+	act(BUYER, po_doc.name, "Submit for MD Approval")
+	check("sent for approval: waiting on the MD", stage(c.name) == ("po_with_md", "Managing Director"), str(stage(c.name)))
+	act(MD, po_doc.name, "Approve")
+	check("MD approved: waiting on the vendor", stage(c.name) == ("po_with_vendor", "Vendor"), str(stage(c.name)))
+	frappe.set_user(VENDOR)
+	po_api.vendor_decide(po_doc.name, "reject", "No stock.")
+	frappe.db.commit()
+	check("vendor rejected: back with the office", stage(c.name) == ("po_with_office", "Office"), str(stage(c.name)))
+	act(BUYER, po_doc.name, "Revise")
+	act(BUYER, po_doc.name, "Submit for MD Approval")
+	act(MD, po_doc.name, "Approve")
+	frappe.set_user(VENDOR)
+	po_api.vendor_decide(po_doc.name, "accept")
+	frappe.db.commit()
+	check("vendor accepted: materials to receive, waiting on stores", stage(c.name) == ("to_receive", "Stores"), str(stage(c.name)))
+	frappe.set_user(MD)
+	pr = make_purchase_receipt(po_doc.name)
+	pr.insert()
+	pr.submit()
+	frappe.db.commit()
+	check("received: customer to be billed, waiting on accounts", stage(c.name) == ("to_bill", "Accounts"), str(stage(c.name)))
+	frappe.set_user(MD)
+	si = make_sales_invoice(so.name)
+	si.insert()
+	si.submit()
+	frappe.db.commit()
+	check("invoiced: payment pending", stage(c.name) == ("to_collect", "Accounts"), str(stage(c.name)))
+	frappe.set_user(MD)
+	pe = get_payment_entry("Sales Invoice", si.name)
+	pe.reference_no, pe.reference_date = "TEST-PROGRESS", frappe.utils.nowdate()
+	pe.insert()
+	pe.submit()
+	frappe.db.commit()
+	check("paid: complete", stage(c.name)[0] == "complete", str(stage(c.name)))
+	check("completed contracts are hidden unless asked for", c.name not in [r["contract"] for r in progress_page()] and c.name in [r["contract"] for r in progress_page(include_complete=1)])
+	check("the 'Waiting On' filter narrows the page", all(r["waiting_on"] == "Office" for r in progress_page(waiting_on="Office")))
+	try:
+		frappe.set_user(VENDOR)
+		run_report("Contract Progress", filters={}, ignore_prepared_report=True)
+		check("vendor login cannot open Contract Progress", False, "it opened")
+	except Exception:
+		frappe.clear_messages()
+		check("vendor login cannot open Contract Progress", True)
+	frappe.set_user("Administrator")
 	check("menu links to the pending-approvals page", frappe.db.exists("Sidebar Item", {"parent": "Construction", "link_to": REPORT}))
 	failed = results.count(False)
 	print(f"\n{len(results) - failed} passed, {failed} failed, {len(results)} checks")

@@ -52,6 +52,7 @@ def apply_all():
 	make_custom_fields()
 	make_property_setters()
 	make_workflow()
+	backfill_signed_contracts()
 	make_dashboard()
 	make_workspace()
 	frappe.clear_cache()
@@ -264,7 +265,13 @@ MENU = [
 		],
 	),
 	("4. Billing", [("Sales Invoice", "Sales Invoice", "file-text"), ("Payment Entry", "Payment Entry", "wallet")]),
-	("Reports", [("Pending Approvals", "Pending Purchase Order Approvals", "clock")]),
+	(
+		"Reports",
+		[
+			("Contract Progress", "Contract Progress", "list-checks"),
+			("Pending Approvals", "Pending Purchase Order Approvals", "clock"),
+		],
+	),
 	(
 		"Masters & Settings",
 		[
@@ -277,8 +284,23 @@ MENU = [
 ]
 
 
+def backfill_signed_contracts():
+	"""Contracts submitted before submitting counted as signing: mark them signed too, so
+	they stop showing as Unsigned."""
+	from frappe.utils import get_datetime
+
+	for name in frappe.get_all("Contract", filters={"docstatus": 1, "is_signed": 0}, pluck="name"):
+		doc = frappe.get_doc("Contract", name)
+		doc.is_signed = 1
+		doc.signee = doc.signee or doc.party_full_name or doc.party_name
+		doc.signed_on = doc.signed_on or get_datetime(doc.dse_signed_on or doc.modified)
+		doc.update_contract_status()
+		for field in ("is_signed", "signee", "signed_on", "status"):
+			doc.db_set(field, doc.get(field), update_modified=False)
+
+
 PO = "Purchase Order"
-REPORTS = {"Pending Purchase Order Approvals"}
+REPORTS = {"Pending Purchase Order Approvals", "Contract Progress"}
 
 
 def _po_state(*states):
@@ -296,10 +318,15 @@ NUMBER_CARDS = [
 	("Approved Value", PO, "Sum", "grand_total", _po_state("Approved"), "#16a34a"),
 	("Value Awaiting Approval", PO, "Sum", "grand_total", _po_state("Pending MD Approval", "Pending Vendor Approval"), "#f59e0b"),
 	("Contracts Signed", "Contract", "Count", None, [["Contract", "docstatus", "=", 1, False]], "#16a34a"),
-	("Contracts in Draft", "Contract", "Count", None, [["Contract", "docstatus", "=", 0, False]], "#64748b"),
+	("Contracts to Sign", "Contract", "Count", None, [["Contract", "docstatus", "=", 0, False]], "#f59e0b"),
+	(
+		"Signed, Not Yet Ordered", "Contract", "Count", None,
+		[["Contract", "docstatus", "=", 1, False], ["Contract", "dse_material_request", "is", "not set", False]], "#dc2626",
+	),
 ]
 
 OLD_NUMBER_CARDS = [
+	"Contracts in Draft",
 	"Orders Waiting for MD", "Orders Waiting for Vendor", "Orders Approved", "Orders Rejected",
 	"Approved Order Value", "Order Value Awaiting Approval",
 ]
@@ -339,6 +366,12 @@ CHARTS = [
 QUICK_LISTS = [
 	("Waiting for MD", PO, {"workflow_state": ["=", "Pending MD Approval"]}),
 	("Waiting for Vendor", PO, {"workflow_state": ["=", "Pending Vendor Approval"]}),
+]
+
+# Contract lists on the home page, so a contract is visible from the moment it is created.
+CONTRACT_LISTS = [
+	("Contracts to sign", "Contract", {"docstatus": ["=", 0]}),
+	("Signed, purchasing not started", "Contract", {"docstatus": ["=", 1], "dse_material_request": ["is", "not set"]}),
 ]
 
 
@@ -405,9 +438,21 @@ def make_workspace():
 	for label, *_rest in NUMBER_CARDS[:4]:
 		ws.append("number_cards", {"number_card_name": label, "label": label})
 		block("number_card", {"number_card_name": label, "col": 3})
-	for label, *_rest in NUMBER_CARDS[4:]:
+	for label, *_rest in NUMBER_CARDS[4:6]:
 		ws.append("number_cards", {"number_card_name": label, "label": label})
 		block("number_card", {"number_card_name": label, "col": 3})
+
+	header("Contracts")
+	for label, *_rest in NUMBER_CARDS[6:]:
+		ws.append("number_cards", {"number_card_name": label, "label": label})
+		block("number_card", {"number_card_name": label, "col": 3})
+	ws.append("shortcuts", {"label": "Contract Progress (every contract)", "type": "Report", "link_to": "Contract Progress", "color": "Blue", "report_ref_doctype": "Contract"})
+	block("shortcut", {"shortcut_name": "Contract Progress (every contract)", "col": 3})
+	for label, doctype, filters in CONTRACT_LISTS:
+		ws.append("quick_lists", {"label": label, "document_type": doctype, "quick_list_filter": json.dumps(filters)})
+		block("quick_list", {"quick_list_name": label, "col": 6})
+
+	header("Shortcuts")
 
 	ws.append("shortcuts", {"label": "Pending Approvals (full list)", "type": "Report", "link_to": "Pending Purchase Order Approvals", "color": "Orange", "report_ref_doctype": PO})
 	block("shortcut", {"shortcut_name": "Pending Approvals (full list)", "col": 3})

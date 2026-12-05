@@ -19,7 +19,12 @@ frappe.query_reports["Pending Purchase Order Approvals"] = {
 	formatter(value, row, column, data, default_formatter) {
 		value = default_formatter(value, row, column, data);
 		if (column.fieldname === "waiting_on" && data) {
-			const color = data.state === "Pending MD Approval" ? "orange" : data.state === "Pending Vendor Approval" ? "blue" : "red";
+			const color =
+				data.state === "Pending MD Approval" || data.state === "Contract to sign"
+					? "orange"
+					: data.state === "Pending Vendor Approval"
+						? "blue"
+						: "red";
 			value = `<span class="indicator-pill ${color}">${value}</span>`;
 		}
 		if (column.fieldname === "days_waiting" && data && data.days_waiting > 3) {
