@@ -11,7 +11,8 @@ It runs on ERPNext's own doctypes (Contract, BOM, Material Request, Purchase Ord
 - **Vendor page:** vendors accept or reject their orders at `/vendor-approvals`.
 - **AI draft (optional):** proposes specification lines from a written scope of work, for a person to check.
 - **Dashboard:** the Construction home page shows how many purchase orders are waiting for the MD, waiting for the vendor, approved and rejected, with lists of what is waiting right now and six charts.
-- **Pending approvals page:** every order waiting for an approval, who it is waiting for, since when, and for how many days.
+- **Contract Progress page:** every contract, the stage it has reached (to be signed, ordering not started, purchase order with the MD or the vendor, to receive, to bill, to collect) and the next step, so a contract is visible from the moment it is created.
+- **Pending approvals page:** contracts waiting for the MD's signature and purchase orders waiting for the MD or the vendor, with who each is waiting for, since when, and for how many days.
 - **A Construction module:** its own desktop icon and a menu listing the whole flow in order.
 
 ![Flow](docs/flow.svg)
@@ -179,7 +180,7 @@ bench --site dse.localhost execute dse.tests.scenarios.run
 bench --site dse.localhost execute dse.tests.dashboard.run
 ```
 
-The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (180 checks). The third compares every dashboard card, list, chart and the pending approvals page with the database (39 checks). They create real documents on the site, so run them on a test site.
+The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (180 checks). The third compares every dashboard card, list, chart and the pending approvals page with the database, and follows one contract through every stage of the Contract Progress page (62 checks). They create real documents on the site, so run them on a test site.
 
 ## Project layout
 
@@ -195,7 +196,8 @@ dse/
   api/dashboard.py            keeps dashboard charts in step with the data
   construction/doctype/       specification line, drawing, material line, settings
   construction/sidebar/       the Construction module menu
-  construction/report/        the Pending Purchase Order Approvals page
+  construction/report/        the Pending Approvals and Contract Progress pages
+  api/progress.py             the stage and next step of every contract
   public/js/                  additions to the Contract and Purchase Order forms
   www/vendor-approvals.*      the vendor's page
   tests/                      flow.py and scenarios.py
@@ -208,7 +210,6 @@ docs/                         testing guide, original plan, flow diagram
 - **Remove the demo logins, customer and supplier**, and any test documents.
 - **Tax is not set up.** For GST, install the India Compliance app.
 - **Outgoing email is not set up**, so vendors are not notified automatically when an order reaches them.
-- **A submitted contract shows *Unsigned*** until ERPNext's own *Signed* box is ticked with a signee. This does not affect the flow.
 - **AI draft has only been tested without a key** (its guards and error messages). Try it with your key before relying on it.
 
 ## License

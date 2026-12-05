@@ -231,6 +231,5 @@ The same flow, plus every allowed and refused action, can be run from the comman
 
 - The material recipes are samples (rules of thumb), so the quantities above are right for the test data, not for a real job.
 - The Sales Order is created from the signed contract (step 4), and the customer's bill is the Sales Invoice (step 12).
-- A submitted contract still shows the badge *Unsigned* until ERPNext's own **Signed** box is ticked with a signee name. This does not affect the flow.
 - Emails are not set up, so the vendor is not notified automatically; tell them to open `/vendor-approvals`.
 - Each test run leaves its documents on the site.
