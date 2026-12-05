@@ -213,6 +213,66 @@ def test_quantities():
 	check("a contract with no specification still saves (plain ERPNext contract)", lambda: new_contract([]).name)
 
 
+def test_live_form():
+	section("A2. Live form: picking a work item, and figures before saving")
+	W, P, N = "WRK-BRICK230", "WRK-PLAST12", "WRK-NORECIPE"
+	as_user(BUYER)
+
+	def details():
+		d = contract_api.get_work_item_details(W)
+		return d["item_name"] == "Brickwork 230 mm in CM 1:6" and d["uom"] == "Cubic Meter" and d["rate"] == 7500 and d["has_recipe"]
+
+	check("picking a work item returns its name, unit and selling rate", details)
+	check("a work item without a recipe says so", lambda: contract_api.get_work_item_details(N)["has_recipe"] is False)
+	blocked("details for an item that does not exist", lambda: contract_api.get_work_item_details("NO-SUCH-ITEM"))
+	blocked("vendor login asking for work item details", lambda: (as_user(VENDOR), contract_api.get_work_item_details(W)))
+	blocked("vendor login asking for a preview", lambda: (as_user(VENDOR), contract_api.preview({"dse_specification": []})))
+	as_user(BUYER)
+
+	rows = [
+		{"name": "a", "work_item": W, "nos": 1, "length": 42, "width": 0.23, "height": 3},
+		{"name": "b", "work_item": W, "nos": 3, "length": 1, "width": 0.23, "height": 2.1, "is_deduction": 1},
+		{"name": "c", "work_item": P, "nos": 2, "length": 42, "height": 3, "rate": 400},
+		{"name": "d", "work_item": "", "nos": 1, "length": 5},
+		{"name": "e", "work_item": W, "nos": 1, "length": -4, "width": 0.23, "height": 3},
+	]
+
+	def same_as_saved():
+		as_user(BUYER)
+		out = contract_api.preview({"dse_company": COMPANY, "dse_specification": rows})
+		saved = new_contract([{k: v for k, v in r.items() if k != "name"} | {"component": r["name"]} for r in rows[:3]])
+		s = {r.component: r for r in saved.dse_specification}
+		ok_rows = all(
+			out["rows"][n]["quantity"] == s[n].quantity and out["rows"][n]["rate"] == s[n].rate and out["rows"][n]["amount"] == s[n].amount
+			for n in ("a", "b", "c")
+		)
+		mats_preview = [(m["item_code"], m["net_qty"], m["waste_qty"], m["qty"], m["amount"]) for m in out["materials"]]
+		mats_saved = [(m.item_code, m.net_qty, m.waste_qty, m.qty, m.amount) for m in saved.dse_materials]
+		return (ok_rows and mats_preview == mats_saved and out["total_contract_value"] == saved.dse_total_contract_value
+			and out["total_material_cost"] == saved.dse_total_material_cost)
+
+	check("the preview shows exactly what saving then stores (rows, totals, materials)", same_as_saved)
+
+	def preview_rules():
+		as_user(BUYER)
+		out = contract_api.preview({"dse_company": COMPANY, "dse_specification": rows})
+		return (set(out["rows"]) == {"a", "b", "c"} and out["rows"]["a"]["rate"] == 7500 and out["rows"]["c"]["rate"] == 400
+			and out["rows"]["a"]["uom"] == "Cubic Meter" and out["rows"]["c"]["uom"] == "Square Meter")
+
+	check("unfinished and negative lines are left out; default rate filled, typed rate kept", preview_rules)
+
+	def saves_nothing():
+		as_user(BUYER)
+		before = frappe.db.count("Contract")
+		contract_api.preview({"dse_company": COMPANY, "dse_specification": rows})
+		contract_api.preview({"dse_specification": []})
+		return frappe.db.count("Contract") == before
+
+	check("a preview saves nothing", saves_nothing)
+	check("an empty specification previews as empty", lambda: (as_user(BUYER), contract_api.preview({"dse_specification": []}))[1]["materials"] == [])
+	check("a no-recipe work item is reported in the preview", lambda: (as_user(BUYER), contract_api.preview({"dse_specification": [{"name": "x", "work_item": N, "nos": 2}]}))[1]["missing_recipes"] == N)
+
+
 def test_bom():
 	section("B. Bill of materials")
 	W, B, R, P, N = "WRK-BRICK230", "WRK-PCC148", "WRK-RCCM20", "WRK-PLAST12", "WRK-NORECIPE"
@@ -653,7 +713,7 @@ def test_ai_and_setup():
 def run():
 	results.clear()
 	setup_extras()
-	for test in (test_quantities, test_bom, test_contract_documents, test_workflow_matrix, test_workflow_rules, test_receipt_and_billing, test_ai_and_setup):
+	for test in (test_quantities, test_live_form, test_bom, test_contract_documents, test_workflow_matrix, test_workflow_rules, test_receipt_and_billing, test_ai_and_setup):
 		try:
 			test()
 		except Exception:

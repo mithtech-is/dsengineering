@@ -1,5 +1,7 @@
-// DSE additions to the Contract form: live quantity maths, AI draft, and the
-// buttons that create the Sales Order and the Material Request.
+// DSE additions to the Contract form:
+//   * picking a work item fills the component name, unit and rate
+//   * quantity, amount, contract total and the bill of materials update as you type
+//   * AI draft, and the buttons that create the Sales Order and the Material Request
 
 const DSE_DIMS = ["length", "width", "height"];
 
@@ -11,14 +13,63 @@ function dse_row_quantity(row) {
 	return flt(row.is_deduction ? -Math.abs(qty) : qty, 3);
 }
 
-function dse_recalculate(frm, cdt, cdn) {
-	const row = locals[cdt][cdn];
-	row.quantity = dse_row_quantity(row);
-	row.amount = flt(row.quantity * flt(row.rate), 2);
+function dse_set_total(frm) {
 	let total = 0;
 	(frm.doc.dse_specification || []).forEach((r) => (total += flt(r.amount)));
 	frm.set_value("dse_total_contract_value", flt(total, 2));
+}
+
+// Instant maths on the row being edited, then ask the server for rates and materials.
+function dse_recalculate(frm, cdt, cdn) {
+	const row = locals[cdt][cdn];
+	if (!row) return;
+	row.quantity = dse_row_quantity(row);
+	row.amount = flt(row.quantity * flt(row.rate), 2);
+	dse_set_total(frm);
 	frm.refresh_field("dse_specification");
+	dse_queue_preview(frm);
+}
+
+// The bill of materials is worked out on the server (it reads the recipes). Wait until
+// typing pauses, then fetch it, so the Bill of Materials tab is right before saving.
+function dse_queue_preview(frm) {
+	if (frm.doc.docstatus !== 0) return;
+	clearTimeout(frm.dse_preview_timer);
+	frm.dse_preview_timer = setTimeout(() => dse_preview(frm), 500);
+}
+
+function dse_preview(frm) {
+	if (frm.doc.docstatus !== 0 || frm.dse_saving) return;
+	const ticket = (frm.dse_preview_ticket = (frm.dse_preview_ticket || 0) + 1);
+	frappe
+		.call({ method: "dse.api.contract.preview", args: { doc: frm.doc }, quiet: true })
+		.then((r) => {
+			// A newer edit, a save, or a different document makes this answer stale.
+			const out = r.message;
+			if (!out || ticket !== frm.dse_preview_ticket || frm.doc.docstatus !== 0 || frm.dse_saving) return;
+			(frm.doc.dse_specification || []).forEach((row) => {
+				const calc = out.rows[row.name];
+				if (!calc) return;
+				row.uom = calc.uom;
+				row.quantity = calc.quantity;
+				row.rate = calc.rate;
+				row.amount = calc.amount;
+			});
+			frm.doc.dse_total_contract_value = out.total_contract_value;
+			frm.clear_table("dse_materials");
+			out.materials.forEach((line) => frm.add_child("dse_materials", line));
+			frm.doc.dse_total_material_cost = out.total_material_cost;
+			frm.doc.dse_missing_recipes = out.missing_recipes;
+			frm.doc.dse_bom_status = out.materials.length ? "Draft" : "Not Calculated";
+			[
+				"dse_specification",
+				"dse_total_contract_value",
+				"dse_materials",
+				"dse_total_material_cost",
+				"dse_missing_recipes",
+				"dse_bom_status",
+			].forEach((field) => frm.refresh_field(field));
+		});
 }
 
 frappe.ui.form.on("Contract", {
@@ -27,7 +78,18 @@ frappe.ui.form.on("Contract", {
 		frm.set_query("work_item", "dse_specification", () => ({ filters: { is_sales_item: 1, disabled: 0 } }));
 	},
 
+	before_save(frm) {
+		// Stop a pending preview from overwriting what the save returns.
+		frm.dse_saving = true;
+		clearTimeout(frm.dse_preview_timer);
+	},
+
+	after_save(frm) {
+		frm.dse_saving = false;
+	},
+
 	refresh(frm) {
+		frm.dse_saving = false;
 		if (frm.doc.docstatus === 0) {
 			frm.add_custom_button(__("AI Draft Specification"), () => dse_ai_draft(frm), __("DSE"));
 		}
@@ -59,6 +121,30 @@ frappe.ui.form.on("Contract", {
 });
 
 frappe.ui.form.on("DSE Specification Item", {
+	// Picking the work item fills the component name, the unit and the selling rate.
+	work_item(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		if (!row.work_item) {
+			row.uom = null;
+			row.rate = 0;
+			dse_recalculate(frm, cdt, cdn);
+			return;
+		}
+		frappe
+			.call({ method: "dse.api.contract.get_work_item_details", args: { item_code: row.work_item } })
+			.then((r) => {
+				const item = r.message;
+				if (!item || locals[cdt][cdn] !== row || row.work_item !== item.item_code) return;
+				// Fill the component unless the user has typed their own name for it.
+				if (!row.component || row.component === row.__dse_auto_component) {
+					row.component = item.item_name;
+				}
+				row.__dse_auto_component = item.item_name;
+				row.uom = item.uom;
+				row.rate = item.rate;
+				dse_recalculate(frm, cdt, cdn);
+			});
+	},
 	nos: dse_recalculate,
 	length: dse_recalculate,
 	width: dse_recalculate,
@@ -66,9 +152,8 @@ frappe.ui.form.on("DSE Specification Item", {
 	rate: dse_recalculate,
 	is_deduction: dse_recalculate,
 	dse_specification_remove(frm) {
-		let total = 0;
-		(frm.doc.dse_specification || []).forEach((r) => (total += flt(r.amount)));
-		frm.set_value("dse_total_contract_value", flt(total, 2));
+		dse_set_total(frm);
+		dse_queue_preview(frm);
 	},
 });
 
@@ -105,6 +190,7 @@ function dse_ai_draft(frm) {
 		});
 		frm.refresh_field("dse_specification");
 		frm.dirty();
+		dse_queue_preview(frm);
 		let msg = __("{0} draft lines were added and marked AI Suggested. Check every line, then save.", [
 			out.lines.length,
 		]);

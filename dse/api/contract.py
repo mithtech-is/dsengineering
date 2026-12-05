@@ -178,6 +178,72 @@ def get_buying_rate(item_code) -> float:
 	return flt(item.get("last_purchase_rate")) or flt(item.get("valuation_rate"))
 
 
+# ---------------------------------------------------------------- live form support
+
+
+@frappe.whitelist()
+def get_work_item_details(item_code: str):
+	"""What the form fills in when a work item is picked: its name, unit and selling rate."""
+	frappe.has_permission("Contract", "read", throw=True)
+	item = frappe.db.get_value("Item", item_code, ["name", "item_name", "stock_uom"], as_dict=True)
+	if not item:
+		frappe.throw(_("Work item {0} was not found.").format(item_code))
+	return {
+		"item_code": item.name,
+		"item_name": item.item_name,
+		"uom": item.stock_uom,
+		"rate": get_selling_rate(item.name),
+		"has_recipe": bool(get_recipe(item.name)),
+	}
+
+
+@frappe.whitelist()
+def preview(doc):
+	"""Work out rates, amounts and the bill of materials for a contract that is still being
+	typed, without saving anything. The form calls this as the specification changes."""
+	frappe.has_permission("Contract", "write", throw=True)
+	data = frappe.parse_json(doc)
+	contract = frappe.new_doc("Contract")
+	contract.dse_company = data.get("dse_company")
+	names = []
+	for row in data.get("dse_specification") or []:
+		if not row.get("work_item"):
+			continue  # a line still being filled in
+		if flt(row.get("nos")) < 0 or any(flt(row.get(d)) < 0 for d in DIMENSIONS):
+			continue  # save will explain; do not interrupt typing
+		contract.append(
+			"dse_specification",
+			{
+				"component": row.get("component") or row.get("work_item"),
+				"work_item": row.get("work_item"),
+				"nos": row.get("nos"),
+				"length": row.get("length"),
+				"width": row.get("width"),
+				"height": row.get("height"),
+				"is_deduction": row.get("is_deduction"),
+				"rate": row.get("rate"),
+			},
+		)
+		names.append(row.get("name"))
+	calculate_specification(contract)
+	calculate_bom(contract, status="Draft")
+	rows = {
+		name: {"uom": r.uom, "quantity": r.quantity, "rate": r.rate, "amount": r.amount}
+		for name, r in zip(names, contract.dse_specification)
+	}
+	materials = [
+		{k: m.get(k) for k in ("item_code", "item_name", "net_qty", "waste_qty", "qty", "uom", "rate", "amount", "used_in")}
+		for m in contract.dse_materials
+	]
+	return {
+		"rows": rows,
+		"total_contract_value": contract.dse_total_contract_value,
+		"materials": materials,
+		"total_material_cost": contract.dse_total_material_cost,
+		"missing_recipes": contract.dse_missing_recipes,
+	}
+
+
 # ---------------------------------------------------------------- created documents
 
 

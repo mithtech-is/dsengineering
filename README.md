@@ -4,9 +4,9 @@ A Frappe app that adds a construction company's contract-to-billing flow to ERPN
 
 It runs on ERPNext's own doctypes (Contract, BOM, Material Request, Purchase Order, Purchase Receipt, Sales Invoice) and adds what a builder needs on top:
 
-- **Site specification on the contract:** each component with number, length, width or thickness, and height. Quantities are calculated for you, with deductions for door and window openings.
+- **Site specification on the contract:** each component with number, length, width or thickness, and height. Picking the work item fills the component, unit and rate, and quantities, amounts and the contract total update as you type, with deductions for door and window openings.
 - **Drawings on the contract:** drawing number, title, type, revision and the file.
-- **Bill of materials:** every specification line is multiplied through its work item's material recipe, with waste, and totalled per material. It is a draft while the contract is a draft and is frozen when the contract is signed.
+- **Bill of materials:** every specification line is multiplied through its work item's material recipe, with waste, and totalled per material. It updates on screen as the specification is typed, before saving. It is a draft while the contract is a draft and is frozen when the contract is signed.
 - **Two approvals on every purchase order:** first the Managing Director, then the vendor. Goods cannot be received until the vendor accepts.
 - **Vendor page:** vendors accept or reject their orders at `/vendor-approvals`.
 - **AI draft (optional):** proposes specification lines from a written scope of work, for a person to check.
@@ -179,7 +179,7 @@ bench --site dse.localhost execute dse.tests.scenarios.run
 bench --site dse.localhost execute dse.tests.dashboard.run
 ```
 
-The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (170 checks). The third compares every dashboard card, list, chart and the pending approvals page with the database (39 checks). They create real documents on the site, so run them on a test site.
+The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (180 checks). The third compares every dashboard card, list, chart and the pending approvals page with the database (39 checks). They create real documents on the site, so run them on a test site.
 
 ## Project layout
 

@@ -56,20 +56,20 @@ Do not open anything yet. Come back here at the end to show the numbers move.
 
 ![Site details](demo-screens/02-contract-site.jpg)
 
-4. In the **Specification** table click **Add row** for each line below. Type the component, pick the work item, then the numbers.
+4. In the **Specification** table click **Add row** for each line below. Pick the **Work Item** first: the component name, unit and rate fill in by themselves. Then type over the component with the name below, and enter the numbers.
 
-| Component | Work Item | Nos | Length | Width / Thickness | Height / Depth | Deduction |
+| Work Item | Component | Nos | Length | Width / Thickness | Height / Depth | Deduction |
 |---|---|---|---|---|---|---|
-| Foundation PCC bed | WRK-PCC148 | 1 | 12 | 9 | 0.1 | no |
-| External walls | WRK-BRICK230 | 1 | 42 | 0.23 | 3 | no |
-| Door openings | WRK-BRICK230 | 3 | 1 | 0.23 | 2.1 | **yes** |
-| Window openings | WRK-BRICK230 | 4 | 1.2 | 0.23 | 1.2 | **yes** |
-| Roof slab | WRK-RCCM20 | 1 | 12 | 9 | 0.125 | no |
-| Wall plaster | WRK-PLAST12 | 2 | 42 | (leave empty) | 3 | no |
+| WRK-PCC148 | Foundation PCC bed | 1 | 12 | 9 | 0.1 | no |
+| WRK-BRICK230 | External walls | 1 | 42 | 0.23 | 3 | no |
+| WRK-BRICK230 | Door openings | 3 | 1 | 0.23 | 2.1 | **yes** |
+| WRK-BRICK230 | Window openings | 4 | 1.2 | 0.23 | 1.2 | **yes** |
+| WRK-RCCM20 | Roof slab | 1 | 12 | 9 | 0.125 | no |
+| WRK-PLAST12 | Wall plaster | 2 | 42 | (leave empty) | 3 | no |
 
 To tick **Deduction** on the two opening lines, click the pencil at the right end of the row.
 
-**Show while typing:** the Quantity column fills in as soon as you enter the dimensions. Nothing is calculated by hand.
+**Show while typing:** picking the work item fills the component, unit and rate. As you enter the dimensions, the quantity, the amount and the Total Contract Value update straight away, and the Bill of Materials tab is already filling in behind it. Nothing is calculated by hand, and nothing has been saved yet.
 
 **Say:** "Walls are 42 metres of running length, 230 mm thick, 3 metres high. Doors and windows are entered as deductions, so we never bill or buy bricks for a hole in the wall. Plaster is an area, so it only needs length and height."
 
@@ -83,11 +83,11 @@ To tick **Deduction** on the two opening lines, click the pencil at the right en
 
 **Say:** "The drawings travel with the contract, with their number and revision, so everyone works from the same sheet."
 
-## Step 5. Save: contract value and bill of materials (automatic)
+## Step 5. Contract value and bill of materials (automatic)
 
-Click **Save**.
+The rates, amounts and total are already on the screen from step 3. Click **Save** to keep them.
 
-Back on **Site & Specification**, the rates and amounts are filled in:
+On **Site & Specification**:
 
 ![Specification](demo-screens/03-specification.jpg)
 
@@ -101,7 +101,7 @@ Back on **Site & Specification**, the rates and amounts are filled in:
 | Wall plaster | 252.000 | 320 | 80,640.00 |
 | **Total Contract Value** | | | **5,37,735.00** |
 
-Now open the **Bill of Materials** tab. The status is **Draft** and the materials are already worked out:
+Now open the **Bill of Materials** tab. The status is **Draft** and the materials are already worked out (they appear even before you save):
 
 | Material | Net Qty | Waste | Qty to Buy | UOM | Amount |
 |---|---|---|---|---|---|
@@ -114,7 +114,7 @@ Now open the **Bill of Materials** tab. The status is **Draft** and the material
 
 **Say:** "We typed six lines of measurements. The system has produced the contract value of 5.37 lakh and the full shopping list: 13,759 bricks, 205 bags of cement, over a tonne of steel. Before we have even signed, we know the material cost is 3.80 lakh against a contract of 5.37 lakh."
 
-**Show it is live (optional, strong moment):** go back to *Site & Specification*, change the External walls length from `42` to `45` and **Save**. The quantity becomes 31.050 and the bricks and cement go up. Change it back to `42` and **Save**.
+**Show it is live (optional, strong moment):** go back to *Site & Specification* and change the External walls length from `42` to `45`. Without saving, the quantity becomes 31.050, the total rises, and on the Bill of Materials tab the bricks and cement go up. Change it back to `42` and **Save**.
 
 **Show where the quantities come from (optional):** left menu > **Material Recipe (BOM)** > open the one for WRK-BRICK230.
 
@@ -245,6 +245,7 @@ On the approved order click **Create > Purchase Receipt**, then **Save**, then *
 | Construction module with its own menu and dashboard | Step 0, 15 |
 | Customer and project | Steps 1, 2 |
 | Specification by dimensions: Nos, length, width, height | Step 3 |
+| Work item fills component, unit and rate; figures update as you type | Step 3, 5 |
 | Deductions for door and window openings | Step 3 |
 | Drawings with number, type, revision and file | Step 4 |
 | Contract value calculated from measurements | Step 5 |
@@ -270,7 +271,8 @@ On the approved order click **Create > Purchase Receipt**, then **Save**, then *
 |---|---|
 | "Contract Terms" is mandatory | Open *Contract Details* on the Details tab and type any terms |
 | A row's Deduction box is not visible | Click the pencil at the right end of the row |
-| The rate is empty before saving | Normal. Rates fill in from the price list when you save |
+| The rate is empty after picking a work item | That work item has no selling price. Type the rate in, or add a price for it under Item |
+| The component shows the work item's name | Normal. Type over it with your own name for the part; it is kept even if you change the work item |
 | "Drawing File" is mandatory | Attach a file to the drawing row, or delete the row |
 | No *Create* button on the contract | The contract is not submitted yet |
 | No *Approve* in Actions | You are logged in as office staff. Use the MD login or Administrator |
