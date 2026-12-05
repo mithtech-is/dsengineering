@@ -391,3 +391,109 @@ def seed_demo_flow():
 	refresh_charts()
 	frappe.db.commit()
 	return summary
+
+
+REFERENCE_PROJECT = "Green Valley Villa (reference)"
+REFERENCE_CUSTOMER = "Mrs. Lakshmi Narayan"
+
+# The job in docs/CLIENT-DEMO-GUIDE.md. Keep these lines identical to the guide.
+REFERENCE_SPEC = [
+	{"component": "Foundation PCC bed", "work_item": "WRK-PCC148", "nos": 1, "length": 12, "width": 9, "height": 0.1},
+	{"component": "External walls", "work_item": "WRK-BRICK230", "nos": 1, "length": 42, "width": 0.23, "height": 3},
+	{"component": "Door openings", "work_item": "WRK-BRICK230", "nos": 3, "length": 1, "width": 0.23, "height": 2.1, "is_deduction": 1},
+	{"component": "Window openings", "work_item": "WRK-BRICK230", "nos": 4, "length": 1.2, "width": 0.23, "height": 1.2, "is_deduction": 1},
+	{"component": "Roof slab", "work_item": "WRK-RCCM20", "nos": 1, "length": 12, "width": 9, "height": 0.125},
+	{"component": "Wall plaster", "work_item": "WRK-PLAST12", "nos": 2, "length": 42, "height": 3},
+]
+
+
+@frappe.whitelist()
+def seed_reference_job():
+	"""The finished example for the client demo guide: the same villa the guide builds, done
+	end to end for a different customer, so the presenter can compare figures and screens.
+
+	It goes through every step, including an MD rejection that is revised and approved, so the
+	Approvals tab and the activity trail on the purchase order have something to show.
+	"""
+	frappe.only_for("System Manager")
+	if frappe.db.exists("Project", {"project_name": REFERENCE_PROJECT}):
+		return "The reference job is already on this site; nothing was added."
+
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+	from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
+
+	from dse.setup import company as setup
+
+	frappe.set_user("Administrator")
+	if not frappe.db.exists("Item", "WRK-BRICK230"):
+		setup.seed_masters()
+	if not frappe.db.exists("User", MD):
+		setup.make_demo_parties()
+	customer = _customer(REFERENCE_CUSTOMER, "Individual")
+	supplier = _supplier(SUPPLIER_VENDOR)
+	frappe.db.commit()
+
+	_as(OFFICE)
+	project = _project(REFERENCE_PROJECT, customer)
+	contract = _contract(
+		customer, project, "Plot 28, Green Valley Layout, Coimbatore",
+		"Ground floor villa 12 m x 9 m: PCC bed 100 mm, external brick walls 42 m run, 3 m high, 230 mm thick "
+		"with 3 doors and 4 windows, RCC roof slab 125 mm, plaster on both faces of the walls.",
+		[dict(row) for row in REFERENCE_SPEC],
+		[_drawing("Ground floor plan", "A-401")],
+		days=150,
+	)
+	contract, so, mr = _sign(contract)
+
+	po = _po_from_request(mr, supplier, {m.item_code for m in contract.dse_materials})
+	_send(po)
+	_md_reject(po, "Cement rate is above the agreed Rs 410 per bag. Renegotiate and resubmit.")
+	_act(OFFICE, po, "Revise")
+	_send(po)
+	_md_approve(po)
+	_vendor(po, "accept")
+	receipt = _receive(po)
+
+	_as(MD)
+	invoice = make_sales_invoice(so.name)
+	invoice.insert()
+	invoice.submit()
+	payment = get_payment_entry("Sales Invoice", invoice.name)
+	payment.reference_no = "NEFT-GVV-REF"
+	payment.reference_date = nowdate()
+	payment.insert()
+	payment.submit()
+	frappe.db.commit()
+
+	frappe.set_user("Administrator")
+	refresh_charts()
+	frappe.db.commit()
+	return dict(
+		contract=contract.name, contract_value=flt(contract.dse_total_contract_value),
+		material_cost=flt(contract.dse_total_material_cost), sales_order=so.name, material_request=mr.name,
+		purchase_order=po, purchase_order_total=flt(frappe.db.get_value("Purchase Order", po, "grand_total")),
+		purchase_receipt=receipt, sales_invoice=invoice.name, payment=payment.name,
+	)
+
+
+def refresh_boms():
+	"""Recalculate the bill of materials on every contract, signed ones included.
+
+	Only for demo sites, after a change to how the bill of materials is worked out: a signed
+	contract's bill of materials is normally frozen.
+	"""
+	frappe.only_for("System Manager")
+	done = 0
+	for name in frappe.get_all("Contract", filters={"docstatus": ["<", 2]}, pluck="name"):
+		doc = frappe.get_doc("Contract", name)
+		if not doc.get("dse_specification"):
+			continue
+		contract_api.calculate_bom(doc, status=doc.dse_bom_status or "Draft")
+		for row in doc.dse_materials:
+			row.db_insert() if not frappe.db.exists("DSE Material Line", row.name) else row.db_update()
+		frappe.db.delete("DSE Material Line", {"parent": name, "name": ["not in", [r.name for r in doc.dse_materials]]})
+		doc.db_set("dse_total_material_cost", doc.dse_total_material_cost, update_modified=False)
+		done += 1
+	refresh_charts()
+	frappe.db.commit()
+	return f"{done} contracts recalculated"

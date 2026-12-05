@@ -141,6 +141,9 @@ def calculate_bom(doc, status="Draft"):
 		qty = net + waste
 		if line["uom"] in WHOLE_UNITS or frappe.db.get_value("UOM", line["uom"], "must_be_whole_number"):
 			qty = float(math.ceil(round(qty, 6)))
+		# Price the quantity that is shown and ordered (3 decimals), so the bill of materials
+		# total equals the purchase order raised from it.
+		qty = flt(qty, 3)
 		rate = line["rate"] or get_buying_rate(item_code)
 		amount = flt(qty * rate, 2)
 		total_cost += amount

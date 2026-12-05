@@ -80,9 +80,9 @@ Open **Contract** and pick the one for *Mr. Arun Kumar* (status Unsigned, not su
 |---|---|---|---|---|---|
 | MAT-BRICK | 7,659.000 | 382.950 | **8,042** | Nos | 72,378.00 |
 | MAT-CEMENT | 43.529 | 0.871 | **45** | Bag | 18,900.00 |
-| MAT-SAND | 7.826 | 0.391 | **8.217** | Cubic Meter | 19,721.17 |
-| MAT-AGG20 | 3.384 | 0.169 | **3.553** | Cubic Meter | 6,395.76 |
-| **Total Material Cost** | | | | | **1,17,394.93** |
+| MAT-SAND | 7.826 | 0.391 | **8.217** | Cubic Meter | 19,720.80 |
+| MAT-AGG20 | 3.384 | 0.169 | **3.553** | Cubic Meter | 6,395.40 |
+| **Total Material Cost** | | | | | **1,17,394.20** |
 
 **To show it is live:** on the Compound wall line change Length from 40 to 50 and click **Save**. The quantity becomes 20.700 and the materials go up. Change it back to 40 and save again.
 
@@ -108,7 +108,7 @@ Go back to the contract. Click **Create > Material Request**. Click **Submit**.
 
 On the Material Request click **Create > Purchase Order**. Set **Supplier** to `Demo Building Supplies`. Click **Save**.
 
-**Expect:** status **Draft**, total **1,17,394.93**.
+**Expect:** status **Draft**, total **1,17,394.20**.
 
 Click **Actions > Submit for MD Approval**.
 

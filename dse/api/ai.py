@@ -64,7 +64,7 @@ OUTPUT_SCHEMA = {
 
 
 def work_item_catalogue() -> list[dict]:
-	"""Work items the AI may choose from: items with a submitted, active BOM."""
+	"""Work items the AI may choose from: sales items with a submitted, active BOM."""
 	boms = frappe.get_all(
 		"BOM", filters={"docstatus": 1, "is_active": 1}, fields=["item"], distinct=True, ignore_permissions=True
 	)
@@ -73,7 +73,8 @@ def work_item_catalogue() -> list[dict]:
 		return []
 	return frappe.get_all(
 		"Item",
-		filters={"name": ["in", codes], "disabled": 0},
+		# Work items are things that are sold; a bought material that happens to have a BOM is not one.
+		filters={"name": ["in", codes], "disabled": 0, "is_sales_item": 1},
 		fields=["name as work_item", "item_name", "stock_uom as unit", "description"],
 		ignore_permissions=True,
 	)

@@ -118,26 +118,19 @@ bench start
 
 Open http://dse.localhost:8000, log in, and click the **Construction** icon on the desktop.
 
-## Try it
+## Try it and show it
 
-[docs/TESTING-GUIDE.md](docs/TESTING-GUIDE.md) walks through all 12 steps with the exact numbers to expect, the rejection paths, and the actions that must be refused. A [PDF copy](docs/Construction-flow-testing-guide.pdf) is in the same folder.
-
-## Dashboard and pending approvals
-
-Open **Construction** from the desktop. The home page is the dashboard:
-
-| Section | What it shows |
+| Guide | For |
 |---|---|
-| Purchase order approvals | Cards: waiting for the MD, waiting for the vendor, approved orders, rejected and back with the office; approved value, value awaiting approval; contracts signed and in draft |
-| Waiting right now | Two lists: orders waiting for the MD, and orders waiting for the vendor |
-| Insights | Orders by approval status (count and value), orders approved per month, orders raised per month, approved value by supplier, contract value signed per month |
-| Contract to billing | Links to every step of the flow |
+| [docs/CLIENT-DEMO-GUIDE.md](docs/CLIENT-DEMO-GUIDE.md) ([PDF](docs/Construction-ERP-client-demo-guide.pdf)) | Presenting to a client: build one job live from a new customer to a paid invoice, with screenshots, expected figures and what to say at each step |
+| [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md) ([PDF](docs/Construction-ERP-demo-guide.pdf)) | A shorter tour using the demo data already on the site |
+| [docs/TESTING-GUIDE.md](docs/TESTING-GUIDE.md) ([PDF](docs/Construction-flow-testing-guide.pdf)) | Testers: every step, the rejection paths and the actions that must be refused |
 
-**Pending Approvals** in the menu opens a separate page with one row per waiting order. The top of the page gives the count and value waiting for the MD and for the vendor and the longest wait in days, with a chart comparing the two. Filter it by who the order is waiting for, supplier or order date, or tick the box to also see rejected orders that are back with the office. Orders waiting longest are listed first.
+The client guide's villa is also available as a finished example:
 
-Every figure is live. Cards and lists are read from the database each time; the charts are recalculated whenever a purchase order or contract changes, so they always agree with the cards.
-
-The dashboard and the page respect ERPNext permissions: anyone who can read purchase orders sees them, and vendor logins cannot.
+```bash
+bench --site dse.localhost execute dse.setup.demo.seed_reference_job
+```
 
 ## How the numbers are worked out
 
