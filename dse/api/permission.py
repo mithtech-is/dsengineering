@@ -15,3 +15,19 @@ def has_app_permission() -> bool:
 	if user == "Administrator":
 		return True
 	return frappe.get_cached_value("User", user, "user_type") == "System User"
+
+
+def website_user_home_page(user=None):
+	"""The page a website user lands on: vendors go to their approvals page.
+
+	Returns None for everyone else (staff, Administrator, other portal users), which leaves
+	Frappe's own choice in place.
+	"""
+	user = user or frappe.session.user
+	if user in ("Guest", "Administrator", None):
+		return None
+	if frappe.get_cached_value("User", user, "user_type") != "Website User":
+		return None
+	from dse.api.purchase_order import suppliers_of_user
+
+	return "vendor-approvals" if suppliers_of_user(user) else None

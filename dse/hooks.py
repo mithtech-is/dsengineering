@@ -293,8 +293,9 @@ add_to_apps_screen = [
 	}
 ]
 
-# A vendor (website user with the Supplier role) lands on their approvals page after login.
-role_home_page = {"Supplier": "vendor-approvals"}
+# A vendor lands on their approvals page after login. This is decided per user, not per role:
+# Administrator holds every role, Supplier included, and must still land on the desk.
+get_website_user_home_page = "dse.api.permission.website_user_home_page"
 
 required_apps = ["erpnext"]
 

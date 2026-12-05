@@ -707,6 +707,7 @@ def test_ai_and_setup():
 	check("the Construction app is not offered to a vendor or a guest", lambda: not (as_user(VENDOR), has_app_permission())[1] and not (as_user("Guest"), has_app_permission())[1])
 	check("a vendor is never sent to a desk page after login", lambda: (as_user(VENDOR), not str(get_default_path() or "").startswith("/desk"))[1])
 	check("a vendor's home page is their approvals page", lambda: (as_user(VENDOR), frappe.website.utils.get_home_page())[1] == "vendor-approvals")
+	check("Administrator and staff are not sent to the vendor page", lambda: all((as_user(u), frappe.website.utils.get_home_page())[1] != "vendor-approvals" for u in ("Administrator", MD, BUYER)))
 	as_user("Administrator")
 	check("the approval workflow is active on Purchase Order", lambda: frappe.db.get_value("Workflow", {"document_type": "Purchase Order", "is_active": 1}, "name") == install.WORKFLOW_NAME)
 	check("module 'Construction' owns the custom doctypes", lambda: set(frappe.get_all("DocType", filters={"module": "Construction"}, pluck="name")) == {"DSE Specification Item", "DSE Drawing", "DSE Material Line", "DSE Settings"})
