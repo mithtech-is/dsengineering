@@ -10,6 +10,7 @@ import math
 import traceback
 
 import frappe
+import frappe.website.utils
 from frappe.model.workflow import apply_workflow
 from frappe.utils import add_days, flt, nowdate
 
@@ -698,6 +699,15 @@ def test_ai_and_setup():
 		return before == counts() and before[1] == len(install.PO_TRANSITIONS) and before[2] == len(install.PO_STATES)
 
 	check("re-applying the setup twice changes nothing (safe on every migrate)", idempotent)
+	from frappe.apps import get_default_path
+
+	from dse.api.permission import has_app_permission
+
+	check("the Construction app is offered to staff", lambda: (as_user(MD), has_app_permission())[1] and (as_user(BUYER), has_app_permission())[1])
+	check("the Construction app is not offered to a vendor or a guest", lambda: not (as_user(VENDOR), has_app_permission())[1] and not (as_user("Guest"), has_app_permission())[1])
+	check("a vendor is never sent to a desk page after login", lambda: (as_user(VENDOR), not str(get_default_path() or "").startswith("/desk"))[1])
+	check("a vendor's home page is their approvals page", lambda: (as_user(VENDOR), frappe.website.utils.get_home_page())[1] == "vendor-approvals")
+	as_user("Administrator")
 	check("the approval workflow is active on Purchase Order", lambda: frappe.db.get_value("Workflow", {"document_type": "Purchase Order", "is_active": 1}, "name") == install.WORKFLOW_NAME)
 	check("module 'Construction' owns the custom doctypes", lambda: set(frappe.get_all("DocType", filters={"module": "Construction"}, pluck="name")) == {"DSE Specification Item", "DSE Drawing", "DSE Material Line", "DSE Settings"})
 

@@ -289,8 +289,12 @@ add_to_apps_screen = [
 		"logo": "/assets/dse/images/construction-logo.svg",
 		"title": "Construction",
 		"route": "/desk/construction",
+		"has_permission": "dse.api.permission.has_app_permission",
 	}
 ]
+
+# A vendor (website user with the Supplier role) lands on their approvals page after login.
+role_home_page = {"Supplier": "vendor-approvals"}
 
 required_apps = ["erpnext"]
 
