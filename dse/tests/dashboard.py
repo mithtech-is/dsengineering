@@ -35,6 +35,7 @@ def run():
 		"Approved Value": value("Approved"),
 		"Value Awaiting Approval": value("Pending MD Approval") + value("Pending Vendor Approval"),
 		"Contracts Signed": frappe.db.count("Contract", {"docstatus": 1}), "Contracts to Sign": frappe.db.count("Contract", {"docstatus": 0}),
+		"Approved, To Receive": frappe.db.sql("select count(*) from `tabPurchase Order` where workflow_state='Approved' and docstatus=1 and per_received < 100")[0][0],
 		"Signed, Not Yet Ordered": frappe.db.sql("select count(*) from `tabContract` where docstatus=1 and ifnull(dse_material_request,'')=''")[0][0],
 	}
 	drafts = frappe.db.count("Contract", {"docstatus": 0})
@@ -47,7 +48,7 @@ def run():
 	# the two lists on the home page: exactly the orders in that state, nothing else
 	ws = frappe.get_doc("Workspace", "Construction")
 	for ql in ws.quick_lists:
-		if ql.document_type != "Purchase Order":
+		if ql.document_type != "Purchase Order" or ql.label not in ("Waiting for MD", "Waiting for Vendor"):
 			continue
 		state = "Pending MD Approval" if ql.label == "Waiting for MD" else "Pending Vendor Approval"
 		raw = json.loads(ql.quick_list_filter)
@@ -170,7 +171,23 @@ def run():
 
 	frappe.set_user("Administrator")
 	ws = frappe.get_doc("Workspace", "Construction")
-	check("home page has 9 number cards, 6 charts and 4 lists", (len(ws.number_cards), len(ws.charts), len(ws.quick_lists)) == (9, 6, 4), str((len(ws.number_cards), len(ws.charts), len(ws.quick_lists))))
+	check("home page has 10 number cards, 6 charts and 6 lists", (len(ws.number_cards), len(ws.charts), len(ws.quick_lists)) == (10, 6, 6), str((len(ws.number_cards), len(ws.charts), len(ws.quick_lists))))
+
+	# ---- approved orders stay visible: the page's "Show" filter and the to-receive count
+	frappe.set_user(MD)
+	to_receive = frappe.db.sql("select count(*) from `tabPurchase Order` where workflow_state='Approved' and docstatus=1 and per_received < 100")[0][0]
+	n_approved = frappe.db.count("Purchase Order", {"workflow_state": "Approved", "docstatus": 1})
+	n_rejected = count("Rejected by MD") + count("Rejected by Vendor")
+	n_md, n_vendor, n_drafts = count("Pending MD Approval"), count("Pending Vendor Approval"), frappe.db.count("Contract", {"docstatus": 0})
+	check("the summary always counts approved orders still to receive", {s["label"]: s["value"] for s in report()["report_summary"]}["Approved, To Receive"] == to_receive)
+	approved_rows = [r for r in report(show="Approved")["result"] if isinstance(r, dict)]
+	check("Show = Approved lists every approved order and nothing else", len(approved_rows) == n_approved and all(r["state"] == "Approved" for r in approved_rows), f"{len(approved_rows)} vs {n_approved}")
+	check("approved rows say who approved and who accepted", all(r["md_decision_by"] and r["vendor_decision_by"] for r in approved_rows))
+	check("approved rows say whether materials are still to receive", all(("Stores" in r["waiting_on"]) == (r["received_percent"] < 100) for r in approved_rows))
+	rejected_rows = [r for r in report(show="Rejected")["result"] if isinstance(r, dict)]
+	check("Show = Rejected lists the rejected orders with their reasons", len(rejected_rows) == n_rejected and all(r["reason"] for r in rejected_rows))
+	check("Show = All lists everything", len([r for r in report(show="All")["result"] if isinstance(r, dict)]) == n_md + n_vendor + n_rejected + n_approved + n_drafts)
+	check("the default view is unchanged: only what is waiting", len([r for r in report()["result"] if isinstance(r, dict)]) == n_md + n_vendor + n_drafts)
 	check("menu links to the contract progress page", frappe.db.exists("Sidebar Item", {"parent": "Construction", "link_to": "Contract Progress"}))
 
 	# ---- contract progress: a contract is visible, with the right next step, at every stage

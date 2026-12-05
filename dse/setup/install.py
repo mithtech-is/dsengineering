@@ -269,7 +269,7 @@ MENU = [
 		"Reports",
 		[
 			("Contract Progress", "Contract Progress", "list-checks"),
-			("Pending Approvals", "Pending Purchase Order Approvals", "clock"),
+			("Purchase Order Approvals", "Pending Purchase Order Approvals", "clock"),
 		],
 	),
 	(
@@ -317,6 +317,10 @@ NUMBER_CARDS = [
 	("Rejected, with Office", PO, "Count", None, _po_state("Rejected by MD", "Rejected by Vendor"), "#dc2626"),
 	("Approved Value", PO, "Sum", "grand_total", _po_state("Approved"), "#16a34a"),
 	("Value Awaiting Approval", PO, "Sum", "grand_total", _po_state("Pending MD Approval", "Pending Vendor Approval"), "#f59e0b"),
+	(
+		"Approved, To Receive", PO, "Count", None,
+		[[PO, "workflow_state", "=", "Approved", False], [PO, "per_received", "<", 100, False]], "#16a34a",
+	),
 	("Contracts Signed", "Contract", "Count", None, [["Contract", "docstatus", "=", 1, False]], "#16a34a"),
 	("Contracts to Sign", "Contract", "Count", None, [["Contract", "docstatus", "=", 0, False]], "#f59e0b"),
 	(
@@ -366,6 +370,8 @@ CHARTS = [
 QUICK_LISTS = [
 	("Waiting for MD", PO, {"workflow_state": ["=", "Pending MD Approval"]}),
 	("Waiting for Vendor", PO, {"workflow_state": ["=", "Pending Vendor Approval"]}),
+	("Approved, to receive", PO, {"workflow_state": ["=", "Approved"], "per_received": ["<", 100]}),
+	("Rejected, back with office", PO, {"workflow_state": ["in", ["Rejected by MD", "Rejected by Vendor"]]}),
 ]
 
 # Contract lists on the home page, so a contract is visible from the moment it is created.
@@ -438,12 +444,12 @@ def make_workspace():
 	for label, *_rest in NUMBER_CARDS[:4]:
 		ws.append("number_cards", {"number_card_name": label, "label": label})
 		block("number_card", {"number_card_name": label, "col": 3})
-	for label, *_rest in NUMBER_CARDS[4:6]:
+	for label, *_rest in NUMBER_CARDS[4:7]:
 		ws.append("number_cards", {"number_card_name": label, "label": label})
 		block("number_card", {"number_card_name": label, "col": 3})
 
 	header("Contracts")
-	for label, *_rest in NUMBER_CARDS[6:]:
+	for label, *_rest in NUMBER_CARDS[7:]:
 		ws.append("number_cards", {"number_card_name": label, "label": label})
 		block("number_card", {"number_card_name": label, "col": 3})
 	ws.append("shortcuts", {"label": "Contract Progress (every contract)", "type": "Report", "link_to": "Contract Progress", "color": "Blue", "report_ref_doctype": "Contract"})
@@ -454,13 +460,13 @@ def make_workspace():
 
 	header("Shortcuts")
 
-	ws.append("shortcuts", {"label": "Pending Approvals (full list)", "type": "Report", "link_to": "Pending Purchase Order Approvals", "color": "Orange", "report_ref_doctype": PO})
-	block("shortcut", {"shortcut_name": "Pending Approvals (full list)", "col": 3})
+	ws.append("shortcuts", {"label": "Purchase Order Approvals", "type": "Report", "link_to": "Pending Purchase Order Approvals", "color": "Orange", "report_ref_doctype": PO})
+	block("shortcut", {"shortcut_name": "Purchase Order Approvals", "col": 3})
 	for label, doctype in [("Contracts", "Contract"), ("Purchase Orders", PO), ("Purchase Receipts", "Purchase Receipt")]:
 		ws.append("shortcuts", {"label": label, "type": "DocType", "link_to": doctype, "color": "Blue"})
 		block("shortcut", {"shortcut_name": label, "col": 3})
 
-	header("Waiting right now")
+	header("Purchase orders right now")
 	for label, doctype, filters in QUICK_LISTS:
 		ws.append("quick_lists", {"label": label, "document_type": doctype, "quick_list_filter": json.dumps(filters)})
 		block("quick_list", {"quick_list_name": label, "col": 6})

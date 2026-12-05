@@ -9,7 +9,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, get_datetime, now_datetime
 
-from dse.api.purchase_order import PENDING_MD, PENDING_VENDOR, REJECTED_MD, REJECTED_VENDOR
+from dse.api.purchase_order import APPROVED, PENDING_MD, PENDING_VENDOR, REJECTED_MD, REJECTED_VENDOR
 
 CONTRACT_DRAFT = "Contract to sign"
 
@@ -19,6 +19,9 @@ WAITING_ON = {
 	REJECTED_MD: "Office (rejected by MD)",
 	REJECTED_VENDOR: "Office (rejected by vendor)",
 }
+
+# The "Show" filter: which approval states the page lists.
+SHOW_WAITING, SHOW_APPROVED, SHOW_REJECTED, SHOW_ALL = "Waiting for approval", "Approved", "Rejected", "All"
 
 
 def execute(filters=None):
@@ -38,22 +41,32 @@ def get_columns():
 		{"fieldname": "waiting_since", "label": _("Waiting Since"), "fieldtype": "Datetime", "width": 170},
 		{"fieldname": "days_waiting", "label": _("Days Waiting"), "fieldtype": "Int", "width": 110},
 		{"fieldname": "raised_by", "label": _("Raised By"), "fieldtype": "Link", "options": "User", "width": 190},
-		{"fieldname": "md_decision_by", "label": _("MD Approved By"), "fieldtype": "Link", "options": "User", "width": 190},
+		{"fieldname": "md_decision_by", "label": _("MD Decision By"), "fieldtype": "Link", "options": "User", "width": 190},
+		{"fieldname": "vendor_decision_by", "label": _("Vendor Decision By"), "fieldtype": "Link", "options": "User", "width": 190},
+		{"fieldname": "received_percent", "label": _("Received %"), "fieldtype": "Percent", "width": 100},
 		{"fieldname": "reason", "label": _("Rejection Reason"), "fieldtype": "Data", "width": 260},
 		{"fieldname": "currency", "label": _("Currency"), "fieldtype": "Link", "options": "Currency", "hidden": 1},
 	]
 
 
 def get_rows(filters):
-	states = [PENDING_MD, PENDING_VENDOR]
-	if filters.waiting_on == "Managing Director":
-		states = [PENDING_MD]
-	elif filters.waiting_on == "Vendor":
-		states = [PENDING_VENDOR]
-	if filters.include_rejected and not filters.waiting_on:
-		states += [REJECTED_MD, REJECTED_VENDOR]
+	show = filters.show or SHOW_WAITING
+	if show == SHOW_APPROVED:
+		states = [APPROVED]
+	elif show == SHOW_REJECTED:
+		states = [REJECTED_MD, REJECTED_VENDOR]
+	else:
+		states = [PENDING_MD, PENDING_VENDOR]
+		if filters.waiting_on == "Managing Director":
+			states = [PENDING_MD]
+		elif filters.waiting_on == "Vendor":
+			states = [PENDING_VENDOR]
+		if show == SHOW_ALL and not filters.waiting_on:
+			states += [REJECTED_MD, REJECTED_VENDOR, APPROVED]
+		elif filters.include_rejected and not filters.waiting_on:
+			states += [REJECTED_MD, REJECTED_VENDOR]
 
-	conditions = {"docstatus": 0, "workflow_state": ["in", states]}
+	conditions = {"docstatus": ["<", 2], "workflow_state": ["in", states]}
 	if filters.supplier:
 		conditions["supplier"] = filters.supplier
 	if filters.company:
@@ -71,8 +84,8 @@ def get_rows(filters):
 		filters=conditions,
 		fields=[
 			"name", "workflow_state", "supplier_name", "transaction_date", "grand_total", "currency", "owner", "modified",
-			"dse_sent_for_approval_on", "dse_md_decision_by", "dse_md_decision_on", "dse_vendor_decision_on",
-			"dse_md_rejection_reason", "dse_vendor_rejection_reason",
+			"dse_sent_for_approval_on", "dse_md_decision_by", "dse_md_decision_on", "dse_vendor_decision_by",
+			"dse_vendor_decision_on", "dse_md_rejection_reason", "dse_vendor_rejection_reason", "per_received",
 		],
 		limit_page_length=0,
 	)
@@ -83,31 +96,37 @@ def get_rows(filters):
 		state = po.workflow_state
 		if state == PENDING_MD:
 			since = po.dse_sent_for_approval_on
-		elif state == PENDING_VENDOR:
-			since = po.dse_md_decision_on
-		elif state == REJECTED_MD:
+		elif state in (PENDING_VENDOR, REJECTED_MD):
 			since = po.dse_md_decision_on
 		else:
 			since = po.dse_vendor_decision_on
 		since = get_datetime(since or po.modified)
+		received = flt(po.per_received)
+		if state == APPROVED:
+			waiting_on = "Stores (materials to receive)" if received < 100 else "Nobody (received)"
+		else:
+			waiting_on = WAITING_ON[state]
 		rows.append(
 			{
 				"document_type": "Purchase Order",
 				"name": po.name,
-				"waiting_on": WAITING_ON[state],
+				"waiting_on": waiting_on,
 				"state": state,
 				"supplier_name": po.supplier_name,
 				"transaction_date": po.transaction_date,
 				"grand_total": flt(po.grand_total),
 				"currency": po.currency,
 				"waiting_since": since,
-				"days_waiting": max((now - since).days, 0),
+				"days_waiting": 0 if (state == APPROVED and received >= 100) else max((now - since).days, 0),
 				"raised_by": po.owner,
-				"md_decision_by": po.dse_md_decision_by if state == PENDING_VENDOR else None,
+				"md_decision_by": po.dse_md_decision_by,
+				"vendor_decision_by": po.dse_vendor_decision_by,
+				"received_percent": received,
 				"reason": po.dse_md_rejection_reason if state == REJECTED_MD else po.dse_vendor_rejection_reason if state == REJECTED_VENDOR else None,
 			}
 		)
-	rows += get_contract_rows(filters, now)
+	if show in (SHOW_WAITING, SHOW_ALL):
+		rows += get_contract_rows(filters, now)
 	# Longest wait first: those are the ones to chase.
 	rows.sort(key=lambda r: r["waiting_since"])
 	return rows
@@ -144,6 +163,8 @@ def get_contract_rows(filters, now):
 				"days_waiting": max((now - since).days, 0),
 				"raised_by": c.owner,
 				"md_decision_by": None,
+				"vendor_decision_by": None,
+				"received_percent": None,
 				"reason": None,
 			}
 		)
@@ -164,7 +185,21 @@ def get_summary(rows):
 		{"label": _("Waiting for Vendor"), "value": total(PENDING_VENDOR), "datatype": "Int", "indicator": "Blue"},
 		{"label": _("Value Waiting for Vendor"), "value": total(PENDING_VENDOR, "grand_total"), "datatype": "Currency", "currency": currency, "indicator": "Blue"},
 		{"label": _("Longest Wait (days)"), "value": oldest, "datatype": "Int", "indicator": "Red" if oldest > 3 else "Green"},
+		# Always shown, so an order that has just been approved is not simply "gone" from this page.
+		{"label": _("Approved, To Receive"), "value": approved_to_receive(), "datatype": "Int", "indicator": "Green"},
 	]
+
+
+def approved_to_receive() -> int:
+	"""Orders approved by both the MD and the vendor whose materials have not all arrived."""
+	return len(
+		frappe.get_list(
+			"Purchase Order",
+			filters={"docstatus": 1, "workflow_state": APPROVED, "per_received": ["<", 100]},
+			pluck="name",
+			limit_page_length=0,
+		)
+	)
 
 
 def get_chart(rows):

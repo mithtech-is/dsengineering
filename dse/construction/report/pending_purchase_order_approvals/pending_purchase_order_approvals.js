@@ -1,6 +1,13 @@
 frappe.query_reports["Pending Purchase Order Approvals"] = {
 	filters: [
 		{
+			fieldname: "show",
+			label: __("Show"),
+			fieldtype: "Select",
+			options: ["Waiting for approval", "Approved", "Rejected", "All"],
+			default: "Waiting for approval",
+		},
+		{
 			fieldname: "waiting_on",
 			label: __("Waiting On"),
 			fieldtype: "Select",
@@ -24,7 +31,9 @@ frappe.query_reports["Pending Purchase Order Approvals"] = {
 					? "orange"
 					: data.state === "Pending Vendor Approval"
 						? "blue"
-						: "red";
+						: data.state === "Approved"
+							? "green"
+							: "red";
 			value = `<span class="indicator-pill ${color}">${value}</span>`;
 		}
 		if (column.fieldname === "days_waiting" && data && data.days_waiting > 3) {
