@@ -213,6 +213,27 @@ def test_quantities():
 	check("unit of measure is filled from the work item", lambda: new_contract([{"component": "a", "work_item": P, "nos": 1, "length": 2, "height": 2}]).dse_specification[0].uom == "Square Meter")
 	check("a contract with no specification still saves (plain ERPNext contract)", lambda: new_contract([]).name)
 
+	# The figures a user really entered: together they come to about 1,07,811 crore.
+	huge = [
+		{"component": "Brickwork", "work_item": W, "nos": 10000, "length": 34, "width": 56, "height": 7},
+		{"component": "Plaster", "work_item": P, "nos": 1000, "length": 45, "width": 67, "height": 78},
+	]
+
+	def huge_message():
+		try:
+			new_contract(huge)
+		except frappe.ValidationError as e:
+			frappe.db.rollback()
+			frappe.clear_messages()
+			text = str(e)
+			return "too large" in text and "Row 1" in text and "Nos" in text
+		return False
+
+	check("absurdly large dimensions are refused with a plain message naming the row", huge_message)
+	check("the live preview warns about them before saving", lambda: (as_user(BUYER), "too large" in (contract_api.preview({"dse_company": COMPANY, "dse_specification": [dict(huge[0], name="x"), dict(huge[1], name="y")]})["warning"] or ""))[1])
+	check("a normal contract gets no such warning", lambda: (as_user(BUYER), contract_api.preview({"dse_company": COMPANY, "dse_specification": [{"name": "x", "work_item": W, "nos": 1, "length": 42, "width": 0.23, "height": 3}]})["warning"])[1] is None)
+	check("a large but storable contract (about 900 crore) still saves", lambda: new_contract([{"component": "c", "work_item": W, "nos": 100, "length": 100, "width": 0.23, "height": 5.2}]).dse_total_contract_value > 8e7)
+
 
 def test_live_form():
 	section("A2. Live form: picking a work item, and figures before saving")

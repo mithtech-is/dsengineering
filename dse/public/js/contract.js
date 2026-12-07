@@ -55,6 +55,11 @@ function dse_preview(frm) {
 				row.rate = calc.rate;
 				row.amount = calc.amount;
 			});
+			// Tell the user straight away if the numbers are too big to save, rather than at save.
+			if (out.warning && out.warning !== frm.dse_last_warning) {
+				frappe.show_alert({ message: out.warning, indicator: "red" }, 15);
+			}
+			frm.dse_last_warning = out.warning || null;
 			frm.doc.dse_total_contract_value = out.total_contract_value;
 			frm.clear_table("dse_materials");
 			out.materials.forEach((line) => frm.add_child("dse_materials", line));

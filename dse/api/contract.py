@@ -17,6 +17,9 @@ from frappe.utils import add_days, flt, getdate, now_datetime, nowdate
 DIMENSIONS = ("length", "width", "height")
 # Units that are only bought whole, so the quantity to buy is rounded up.
 WHOLE_UNITS = {"Nos", "Bag"}
+# The largest amount or quantity a field can store (12 digits before the decimal point).
+# Anything bigger is a typing slip, and without this check saving fails with a database error.
+MAX_VALUE = 999_999_999_999
 
 
 # ---------------------------------------------------------------- doc events
@@ -32,6 +35,7 @@ def validate(doc, method=None):
 		)
 	calculate_specification(doc)
 	calculate_bom(doc, status="Draft")
+	check_size(doc)
 
 
 def before_submit(doc, method=None):
@@ -70,6 +74,40 @@ def row_quantity(row) -> float:
 	if row.is_deduction:
 		qty = -abs(qty)
 	return flt(qty, 3)
+
+
+def too_large(doc) -> str | None:
+	"""A plain explanation if any figure is too big to store, naming the line to look at."""
+	rows = doc.get("dse_specification") or []
+	if not rows:
+		return None
+	total = sum(flt(r.amount) for r in rows)
+	material_cost = flt(doc.get("dse_total_material_cost"))
+	material_qty = max((flt(m.qty) for m in doc.get("dse_materials") or []), default=0)
+	worst = max(rows, key=lambda r: abs(flt(r.amount)))
+	if max(abs(total), material_cost, material_qty, abs(flt(worst.quantity)), abs(flt(worst.amount))) <= MAX_VALUE:
+		return None
+	parts = [frappe.format(flt(worst.nos), {"fieldtype": "Float"})]
+	parts += [frappe.format(flt(worst.get(d)), {"fieldtype": "Float"}) for d in DIMENSIONS if flt(worst.get(d))]
+	return _(
+		"The figures are too large to save. Row {0} ({1}) works out to {2} = {3} {4}, "
+		"which at {5} per {4} is {6}. Check Nos and the dimensions on that row: dimensions are in metres, "
+		"and Nos is the number of identical components."
+	).format(
+		worst.idx,
+		worst.component or worst.work_item,
+		" x ".join(parts),
+		frappe.format(flt(worst.quantity), {"fieldtype": "Float"}),
+		worst.uom or "",
+		frappe.format(flt(worst.rate), {"fieldtype": "Currency"}),
+		frappe.format(flt(worst.amount), {"fieldtype": "Currency"}),
+	)
+
+
+def check_size(doc):
+	message = too_large(doc)
+	if message:
+		frappe.throw(message, title=_("Quantities too large"))
 
 
 def calculate_specification(doc):
@@ -238,6 +276,7 @@ def preview(doc):
 		names.append(row.get("name"))
 	calculate_specification(contract)
 	calculate_bom(contract, status="Draft")
+	warning = too_large(contract)
 	rows = {
 		name: {"uom": r.uom, "quantity": r.quantity, "rate": r.rate, "amount": r.amount}
 		for name, r in zip(names, contract.dse_specification)
@@ -251,6 +290,7 @@ def preview(doc):
 		"total_contract_value": contract.dse_total_contract_value,
 		"materials": materials,
 		"total_material_cost": contract.dse_total_material_cost,
+		"warning": warning,
 		"missing_recipes": contract.dse_missing_recipes,
 	}
 
