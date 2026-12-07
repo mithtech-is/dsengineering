@@ -27,6 +27,7 @@ MAX_VALUE = 999_999_999_999
 
 def validate(doc, method=None):
 	"""Runs on every save of a Contract."""
+	check_project(doc)
 	if not doc.get("dse_specification"):
 		return
 	if not doc.get("dse_company"):
@@ -36,6 +37,40 @@ def validate(doc, method=None):
 	calculate_specification(doc)
 	calculate_bom(doc, status="Draft")
 	check_size(doc)
+
+
+def check_project(doc, method=None):
+	"""The contract's project must be the same customer's (or have no customer).
+
+	ERPNext refuses a Sales Order whose project belongs to someone else, so say so here,
+	where the project is chosen, instead of several steps later.
+	"""
+	if doc.party_type != "Customer" or not doc.get("dse_project"):
+		return
+	owner = frappe.db.get_value("Project", doc.dse_project, "customer")
+	if owner and owner != doc.party_name:
+		frappe.throw(
+			_(
+				"Project {0} belongs to customer {1}, not {2}. Choose one of {2}'s projects in the "
+				"Project field, or create a new project for {2} and choose that."
+			).format(frappe.bold(doc.dse_project), frappe.bold(owner), frappe.bold(doc.party_name)),
+			title=_("Project is for another customer"),
+		)
+
+
+def before_update_after_submit(doc, method=None):
+	"""A signed contract's project may be corrected until documents have been made from it."""
+	before = doc.get_doc_before_save()
+	if before and before.get("dse_project") != doc.get("dse_project"):
+		for field, label in (("dse_sales_order", "Sales Order"), ("dse_material_request", "Material Request")):
+			linked = doc.get(field)
+			if linked and frappe.db.exists(label, {"name": linked, "docstatus": ["<", 2]}):
+				frappe.throw(
+					_("The project cannot be changed: {0} {1} was already created from this contract.").format(
+						_(label), linked
+					)
+				)
+	check_project(doc)
 
 
 def before_submit(doc, method=None):
@@ -314,6 +349,7 @@ def make_sales_order(contract: str):
 		frappe.throw(_("A Sales Order can only be created for a contract with a Customer."))
 	if doc.dse_sales_order and frappe.db.exists("Sales Order", {"name": doc.dse_sales_order, "docstatus": ["<", 2]}):
 		frappe.throw(_("Sales Order {0} already exists for this contract.").format(doc.dse_sales_order))
+	check_project(doc)
 
 	lines: dict[tuple, dict] = {}
 	for row in doc.dse_specification:

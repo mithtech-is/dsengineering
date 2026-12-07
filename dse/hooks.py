@@ -314,6 +314,7 @@ doc_events = {
 	"Contract": {
 		"validate": "dse.api.contract.validate",
 		"before_submit": "dse.api.contract.before_submit",
+		"before_update_after_submit": "dse.api.contract.before_update_after_submit",
 		"on_update": _refresh_charts,
 		"on_submit": _refresh_charts,
 		"on_cancel": _refresh_charts,

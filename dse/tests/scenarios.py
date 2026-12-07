@@ -742,10 +742,65 @@ def test_ai_and_setup():
 	check("the old 'DSE Construction' module is gone", lambda: not frappe.db.exists("Module Def", "DSE Construction"))
 
 
+def test_project_customer():
+	"""A contract's project must belong to the same customer."""
+	section("Project and customer")
+	W = "WRK-BRICK230"
+	row = [{"component": "Wall", "work_item": W, "nos": 4, "length": 6, "width": 0.23, "height": 3}]
+	as_user("Administrator")
+	other = frappe.db.get_value("Customer", {"customer_name": "DSE Test Other Customer"}, "name") or frappe.get_doc(
+		{"doctype": "Customer", "customer_name": "DSE Test Other Customer", "customer_type": "Individual"}).insert().name
+
+	def project(label, cust):
+		return frappe.get_doc({"doctype": "Project", "project_name": f"{label} {frappe.generate_hash(length=6)}",
+			"company": COMPANY, "customer": cust}).insert().name
+
+	theirs, mine, open_one = project("DSE other", other), project("DSE mine", customer()), project("DSE open", None)
+	frappe.db.commit()
+
+	def message():
+		try:
+			new_contract(row, dse_project=theirs)
+		except frappe.ValidationError as e:
+			frappe.db.rollback()
+			frappe.clear_messages()
+			return "belongs to customer" in str(e) and "DSE Test Other Customer" in str(e)
+		return False
+
+	check("another customer's project is refused on the contract, naming whose it is", message)
+	check("the customer's own project is accepted", lambda: new_contract(row, dse_project=mine).dse_project == mine)
+	check("a project with no customer is accepted", lambda: new_contract(row, dse_project=open_one).dse_project == open_one)
+
+	# A contract signed before this check existed: wrong project already on it.
+	doc = new_contract(row, user=MD)
+	doc.submit()
+	frappe.db.set_value("Contract", doc.name, "dse_project", theirs)
+	frappe.db.commit()
+	blocked("Sales Order from a signed contract with another customer's project", lambda: (as_user(BUYER), contract_api.make_sales_order(doc.name)))
+
+	def correct(value):
+		as_user(MD)
+		d = frappe.get_doc("Contract", doc.name)
+		d.dse_project = value
+		d.save()
+		return d
+
+	blocked("swapping it for a different wrong project on the signed contract", lambda: correct(project("DSE other", other)))
+	check("the project can be corrected on the signed contract", lambda: correct(mine).dse_project == mine)
+
+	def order():
+		as_user(BUYER)
+		so = frappe.get_doc("Sales Order", contract_api.make_sales_order(doc.name))
+		return so.project == mine and so.customer == customer()
+
+	check("the Sales Order is then created on the right project", order)
+	blocked("changing the project after the Sales Order exists", lambda: correct(open_one))
+
+
 def run():
 	results.clear()
 	setup_extras()
-	for test in (test_quantities, test_live_form, test_bom, test_contract_documents, test_workflow_matrix, test_workflow_rules, test_receipt_and_billing, test_ai_and_setup):
+	for test in (test_quantities, test_live_form, test_bom, test_contract_documents, test_project_customer, test_workflow_matrix, test_workflow_rules, test_receipt_and_billing, test_ai_and_setup):
 		try:
 			test()
 		except Exception:

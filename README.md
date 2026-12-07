@@ -180,7 +180,7 @@ bench --site dse.localhost execute dse.tests.scenarios.run
 bench --site dse.localhost execute dse.tests.dashboard.run
 ```
 
-The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (189 checks). The third compares every dashboard card, list, chart and the pending approvals page with the database, and follows one contract through every stage of the Contract Progress page (70 checks). They create real documents on the site, so run them on a test site.
+The first walks the 12 steps end to end (19 checks). The second tries every path, allowed and refused (197 checks). The third compares every dashboard card, list, chart and the pending approvals page with the database, and follows one contract through every stage of the Contract Progress page (70 checks). They create real documents on the site, so run them on a test site.
 
 ## Project layout
 

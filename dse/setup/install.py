@@ -72,7 +72,7 @@ def make_custom_fields():
 			# --- Site and specification
 			dict(fieldname="dse_tab_spec", label="Site & Specification", fieldtype="Tab Break", insert_after="party_full_name"),
 			dict(fieldname="dse_company", label="Company", fieldtype="Link", options="Company", insert_after="dse_tab_spec"),
-			dict(fieldname="dse_project", label="Project", fieldtype="Link", options="Project", insert_after="dse_company"),
+			dict(fieldname="dse_project", label="Project", fieldtype="Link", options="Project", allow_on_submit=1, insert_after="dse_company"),
 			dict(fieldname="dse_cb_site", fieldtype="Column Break", insert_after="dse_project"),
 			dict(fieldname="dse_site_address", label="Site Address", fieldtype="Small Text", insert_after="dse_cb_site"),
 			dict(fieldname="dse_sb_scope", label="Scope", fieldtype="Section Break", insert_after="dse_site_address"),

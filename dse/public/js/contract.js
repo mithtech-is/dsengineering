@@ -81,6 +81,12 @@ frappe.ui.form.on("Contract", {
 	setup(frm) {
 		// A work item is something you sell; materials are bought.
 		frm.set_query("work_item", "dse_specification", () => ({ filters: { is_sales_item: 1, disabled: 0 } }));
+		// Only this customer's projects (and projects with no customer) can be picked.
+		frm.set_query("dse_project", () =>
+			frm.doc.party_type === "Customer" && frm.doc.party_name
+				? { filters: { customer: ["in", [frm.doc.party_name, ""]] } }
+				: {}
+		);
 	},
 
 	before_save(frm) {
